@@ -1,0 +1,13 @@
+{
+	"bundle_id": "com.telepath.app",
+	"api_id": "TELEPATH_API_ID",
+	"api_hash": "TELEPATH_API_HASH",
+	"team_id": "C67CF9S4VU",
+	"is_internal_build": "false",
+	"is_appstore_build": "false",
+	"appstore_id": "0",
+	"app_specific_url_scheme": "tp",
+	"premium_iap_product_id": "",
+	"enable_siri": false,
+	"enable_icloud": false
+}

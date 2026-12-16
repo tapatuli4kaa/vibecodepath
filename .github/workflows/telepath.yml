@@ -1,0 +1,191 @@
+name: telepath ipa
+
+on:
+  workflow_dispatch:
+    inputs:
+      configuration:
+        description: "debug_arm64: fast test build. release_arm64: optimized build, several times slower to compile"
+        type: choice
+        options: [ release_arm64, debug_arm64 ]
+        default: release_arm64
+      clean_build:
+        description: Ignore previously cached Bazel actions
+        type: boolean
+        default: false
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: write
+
+# one build at a time: keeps build numbers unique and lets each run reuse the
+# cache the previous one saved.
+concurrency:
+  group: telepath-ipa
+  cancel-in-progress: false
+
+# a push to main makes a fast debug build to try changes on the phone; an optimized
+# release build is started by hand (actions > telepath ipa > run workflow).
+env:
+  CONFIGURATION: ${{ inputs.configuration || 'debug_arm64' }}
+
+jobs:
+  build:
+    runs-on: xcode-27
+    timeout-minutes: 360
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: free disk space
+        run: |
+          df -h /
+          for x in /Applications/Xcode_*.app; do
+            case "$x" in */Xcode_27.1.app) ;; *) [ -L "$x" ] || sudo rm -rf "$x" ;; esac
+          done
+          xcrun simctl runtime delete all 2>/dev/null || true
+          sudo rm -rf /Library/Developer/CoreSimulator/Profiles/Runtimes/* ~/Library/Developer/CoreSimulator ~/Library/Android /usr/local/share/dotnet ~/.dotnet || true
+          df -h /
+
+      - name: select xcode
+        run: |
+          XCODE_VERSION=$(python3 -c 'import json;print(json.load(open("versions.json"))["xcode"])')
+          sudo xcode-select -s /Applications/Xcode_$XCODE_VERSION.app/Contents/Developer
+          xcodebuild -version
+          # each configuration keeps its own cache: their actions never overlap.
+          if [ "$CONFIGURATION" = release_arm64 ]; then KIND=""; else KIND="$CONFIGURATION-"; fi
+          echo "CACHE_PREFIX=telepath-v1-$KIND${{ runner.arch }}-${{ hashFiles('versions.json', '.bazelrc') }}-" >> "$GITHUB_ENV"
+
+      # Each run saves a new immutable snapshot. Bazel checks individual
+      # action keys, so a source edit need not invalidate every dependency.
+      - name: restore Bazel dependencies
+        id: restore
+        if: github.ref == 'refs/heads/main' && !inputs.clean_build
+        uses: actions/cache/restore@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/telepath-snapshot
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            ${{ env.CACHE_PREFIX }}
+
+      - name: canonical source directory
+        run: |
+          if [[ -d "$HOME/.cache/telepath-snapshot" ]]; then
+            mv "$HOME/.cache/telepath-snapshot" "$HOME/.cache/telepath-work"
+          fi
+          sudo mkdir -p /Users/Shared
+          sudo cp -R "$GITHUB_WORKSPACE" /Users/Shared/telegram-ios
+          sudo chown -R $(whoami) /Users/Shared/telegram-ios
+
+      - name: build
+        id: compile
+        env:
+          RESTORED_CACHE: ${{ steps.restore.outputs.cache-matched-key || 'none' }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TELEPATH_API_ID: ${{ secrets.TELEPATH_API_ID }}
+          TELEPATH_API_HASH: ${{ secrets.TELEPATH_API_HASH }}
+          TELEPATH_BADGES_CLIENT_KEY: ${{ secrets.TELEPATH_BADGES_CLIENT_KEY }}
+        run: |
+          set -e
+          cd /Users/Shared/telegram-ios
+          if [ -z "$TELEPATH_API_ID" ] || [ -z "$TELEPATH_API_HASH" ]; then
+            echo "::error::set TELEPATH_API_ID and TELEPATH_API_HASH repository secrets (my.telegram.org)"; exit 1
+          fi
+          sed -i '' "s/TELEPATH_API_ID/$TELEPATH_API_ID/; s/TELEPATH_API_HASH/$TELEPATH_API_HASH/" build-system/telepath-configuration.json
+          # the key that signs the app's requests to telepath.lol/api (/etc/telepath-badges/client.key on the server).
+          if ! [[ "$TELEPATH_BADGES_CLIENT_KEY" =~ ^[0-9a-f]{64}$ ]]; then
+            echo "::error::set the TELEPATH_BADGES_CLIENT_KEY repository secret (64 hex characters, from /etc/telepath-badges/client.key)"; exit 1
+          fi
+          sed -i '' "s/TELEPATH_BADGES_CLIENT_KEY/$TELEPATH_BADGES_CLIENT_KEY/" submodules/TelegramCore/Sources/Telepath/TelepathServerClient.swift
+
+          APP_VERSION=$(python3 -c 'import json;print(json.load(open("versions.json"))["app"])')
+          # sequential build number = published releases + 1, so failed or
+          # cancelled runs do not leave gaps. legacy 3737..3740 count as 1..4.
+          BUILD_NUMBER=$(( $(gh release list --repo "$GITHUB_REPOSITORY" --limit 1000 --json tagName --jq 'length') + 1 ))
+          while gh release view "build-$BUILD_NUMBER" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; do
+            BUILD_NUMBER=$((BUILD_NUMBER + 1))
+          done
+          echo "APP_VERSION=$APP_VERSION" >> $GITHUB_ENV
+          echo "BUILD_NUMBER=$BUILD_NUMBER" >> $GITHUB_ENV
+
+          python3 build-system/Make/ImportCertificates.py --path build-system/fake-codesigning/certs
+          START=$SECONDS
+          # the whole log goes to a file as well, for the error report below. --continueOnError lets one
+          # failed run show every compile error instead of the first.
+          set -o pipefail
+          python3 -u build-system/Make/Make.py \
+            --cacheDir="$HOME/.cache/telepath-work" \
+            --bazelUserRoot=/private/var/tmp/_bazel_containerhost \
+            build \
+            --continueOnError \
+            --configurationPath=build-system/telepath-configuration.json \
+            --codesigningInformationPath=build-system/fake-codesigning \
+            --configuration="$CONFIGURATION" \
+            --buildNumber="$BUILD_NUMBER" 2>&1 | tee "$RUNNER_TEMP/build.log"
+
+          echo "$CONFIGURATION build took $((SECONDS - START))s. Restored cache: $RESTORED_CACHE" >> "$GITHUB_STEP_SUMMARY"
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          IPA="bazel-bin/Telegram/Telegram.ipa"
+          if [ ! -f "$IPA" ]; then
+            IPA=$(find -L bazel-out -path '*/bin/Telegram/Telegram.ipa' -type f 2>/dev/null | head -1)
+          fi
+          cp "$IPA" "$GITHUB_WORKSPACE/out/Telepath.ipa"
+          if [ "$CONFIGURATION" = debug_arm64 ]; then
+            # a debug build carries its debug info inside the binaries (~700 MB); strip it from the finished ipa.
+            # this breaks the signature, which sideloading replaces anyway, and leaves the bazel cache untouched.
+            STRIP_DIR=$(mktemp -d)
+            (cd "$STRIP_DIR" && unzip -q "$GITHUB_WORKSPACE/out/Telepath.ipa")
+            find "$STRIP_DIR/Payload" -type f -perm +111 | while read -r f; do
+              if file "$f" | grep -q "Mach-O"; then
+                xcrun strip -S -x "$f" 2>/dev/null || true
+              fi
+            done
+            find "$STRIP_DIR/Payload" -name "*.dSYM" -prune -exec rm -rf {} +
+            rm "$GITHUB_WORKSPACE/out/Telepath.ipa"
+            (cd "$STRIP_DIR" && zip -qry -9 "$GITHUB_WORKSPACE/out/Telepath.ipa" Payload)
+            rm -rf "$STRIP_DIR"
+          fi
+          ls -la "$GITHUB_WORKSPACE/out"
+
+      # compile errors as annotations: they show on the run's page and can be read through the public api
+      # (check-runs/<job id>/annotations) without signing in.
+      - name: report compile errors
+        if: ${{ failure() && steps.compile.outcome == 'failure' }}
+        run: python3 build-system/Make/TelepathErrorReport.py "$RUNNER_TEMP/build.log"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Telepath-${{ env.APP_VERSION }}-${{ env.BUILD_NUMBER }}
+          path: out/Telepath.ipa
+          retention-days: 30
+
+      - name: release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "build-$BUILD_NUMBER" out/Telepath.ipa \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Telepath $APP_VERSION ($BUILD_NUMBER)$([ "$CONFIGURATION" = debug_arm64 ] && echo ' debug')" \
+            --notes "$CONFIGURATION, self-signed: re-sign with sideloadly or altstore before installing"
+
+      # Only export selected dependency outputs, never the active cache.
+      # A cache service outage must not invalidate an already published IPA.
+      - name: stage Bazel dependencies
+        id: stage
+        if: ${{ !cancelled() && github.ref == 'refs/heads/main' && steps.compile.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          python3 build-system/Make/TelepathCache.py "$HOME/.cache/telepath-work" "$HOME/.cache/telepath-snapshot" | tee -a "$GITHUB_STEP_SUMMARY"
+        shell: bash
+
+      - name: save Bazel dependencies
+        if: ${{ !cancelled() && steps.stage.outcome == 'success' }}
+        uses: actions/cache/save@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/telepath-snapshot
+          key: ${{ env.CACHE_PREFIX }}${{ github.run_id }}-${{ github.run_attempt }}

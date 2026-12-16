@@ -1,0 +1,151 @@
+import Foundation
+import TelegramCore
+import TelegramPresentationData
+import TelegramUIPreferences
+//import PhoneNumberFormat
+
+public extension EnginePeer {
+    var compactDisplayTitle: String {
+        switch self {
+        case let .user(user):
+            // Telepath: "fix invisible name" - invisible characters are stripped from the name.
+            let rawFirstName = user.firstName ?? ""
+            let rawLastName = user.lastName ?? ""
+            let firstName = telepathSanitizedDisplayName(rawFirstName)
+            let lastName = telepathSanitizedDisplayName(rawLastName)
+            if !firstName.isEmpty {
+                return firstName
+            } else if !lastName.isEmpty {
+                return lastName
+            } else if !rawFirstName.isEmpty || !rawLastName.isEmpty {
+                // Telepath: the name was only invisible characters.
+                return telepathInvisibleNameFallback(username: user.addressName, phone: user.phone)
+            } else if let _ = user.phone {
+                return "" //formatPhoneNumber("+\(phone)")
+            } else {
+                return "Deleted Account"
+            }
+        case let .legacyGroup(group):
+            // Telepath: "fix invisible name".
+            return telepathSanitizedTitleOrFallback(group.title, username: nil)
+        case let .channel(channel):
+            // Telepath: "fix invisible name".
+            return telepathSanitizedTitleOrFallback(channel.title, username: channel.addressName)
+        case let .community(community):
+            return community.title
+        case .secretChat:
+            return ""
+        }
+    }
+
+    func displayTitle(strings: PresentationStrings, displayOrder: PresentationPersonNameOrder) -> String {
+        switch self {
+        case let .user(user):
+            if user.id.isReplies {
+                return strings.DialogList_Replies
+            }
+            // Telepath: "fix invisible name" - invisible characters are stripped from the name.
+            let rawFirstName = user.firstName ?? ""
+            let rawLastName = user.lastName ?? ""
+            let firstName = telepathSanitizedDisplayName(rawFirstName)
+            let lastName = telepathSanitizedDisplayName(rawLastName)
+            if !firstName.isEmpty {
+                if !lastName.isEmpty {
+                    switch displayOrder {
+                    case .firstLast:
+                        return "\(firstName) \(lastName)"
+                    case .lastFirst:
+                        return "\(lastName) \(firstName)"
+                    }
+                } else {
+                    return firstName
+                }
+            } else if !lastName.isEmpty {
+                return lastName
+            } else if !rawFirstName.isEmpty || !rawLastName.isEmpty {
+                // Telepath: the name was only invisible characters.
+                return telepathInvisibleNameFallback(username: user.addressName, phone: user.phone)
+            } else if let _ = user.phone {
+                return "" //formatPhoneNumber("+\(phone)")
+            } else {
+                return strings.User_DeletedAccount
+            }
+        case let .legacyGroup(group):
+            // Telepath: "fix invisible name".
+            return telepathSanitizedTitleOrFallback(group.title, username: nil)
+        case let .channel(channel):
+            // Telepath: "fix invisible name".
+            return telepathSanitizedTitleOrFallback(channel.title, username: channel.addressName)
+        case let .community(community):
+            return community.title
+        case .secretChat:
+            return ""
+        }
+    }
+}
+
+public extension EnginePeer.IndexName {
+    func isLessThan(other: EnginePeer.IndexName, ordering: PresentationPersonNameOrder) -> ComparisonResult {
+        switch self {
+        case let .title(lhsTitle, _):
+            let rhsString: String
+            switch other {
+            case let .title(title, _):
+                rhsString = title
+            case let .personName(first, last, _, _):
+                switch ordering {
+                case .firstLast:
+                    if first.isEmpty {
+                        rhsString = last
+                    } else {
+                        rhsString = first + last
+                    }
+                case .lastFirst:
+                    if last.isEmpty {
+                        rhsString = first
+                    } else {
+                        rhsString = last + first
+                    }
+                }
+            }
+            return lhsTitle.caseInsensitiveCompare(rhsString)
+        case let .personName(lhsFirst, lhsLast, _, _):
+            let lhsString: String
+            switch ordering {
+            case .firstLast:
+                if lhsFirst.isEmpty {
+                    lhsString = lhsLast
+                } else {
+                    lhsString = lhsFirst + lhsLast
+                }
+            case .lastFirst:
+                if lhsLast.isEmpty {
+                    lhsString = lhsFirst
+                } else {
+                    lhsString = lhsLast + lhsFirst
+                }
+            }
+            let rhsString: String
+            switch other {
+            case let .title(title, _):
+                rhsString = title
+            case let .personName(first, last, _, _):
+                switch ordering {
+                case .firstLast:
+                    if first.isEmpty {
+                        rhsString = last
+                    } else {
+                        rhsString = first + last
+                    }
+                case .lastFirst:
+                    if last.isEmpty {
+                        rhsString = first
+                    } else {
+                        rhsString = last + first
+                    }
+                }
+            }
+            return lhsString.caseInsensitiveCompare(rhsString)
+        }
+    }
+}

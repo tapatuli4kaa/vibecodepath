@@ -1,0 +1,22 @@
+[Unit]
+Description=telepath release bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=telepathbot
+Group=telepathbot
+WorkingDirectory=/opt/telepath-bot
+EnvironmentFile=/opt/telepath-bot/telepath-bot.env
+ExecStart=/usr/bin/python3 /opt/telepath-bot/bot.py
+Restart=always
+RestartSec=10
+Environment=PYTHONUNBUFFERED=1
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/opt/telepath-bot
+
+[Install]
+WantedBy=multi-user.target

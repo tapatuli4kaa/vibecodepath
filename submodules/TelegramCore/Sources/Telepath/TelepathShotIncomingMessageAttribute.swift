@@ -1,0 +1,45 @@
+import Foundation
+import Postbox
+
+// Telepath: the shot (a picture of messages). presentation-only markers on the shot's copies of messages; neither is
+// registered for persistence, so they never reach storage.
+
+/// Marks an own message that the shot draws as incoming ("own messages as incoming").
+public final class TelepathShotIncomingMessageAttribute: MessageAttribute {
+    public let isPreview: Bool
+
+    public init() {
+        self.isPreview = true
+    }
+
+    public init(decoder: PostboxDecoder) {
+        self.isPreview = false
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {
+    }
+}
+
+/// Hides the author's avatar in a shot, and with it the avatar's layout column.
+public final class TelepathShotHideAvatarMessageAttribute: MessageAttribute {
+    public init() {
+    }
+
+    public init(decoder: PostboxDecoder) {
+    }
+
+    public func encode(_ encoder: PostboxEncoder) {
+    }
+}
+
+/// The shot's copy of a message: the author, the message's identity and the stored history stay as they are.
+public func telepathShotMessage(_ message: Message, accountPeerId: PeerId, showOwnMessagesAsIncoming: Bool, showUserpics: Bool = true) -> Message {
+    var result = message
+    if !showUserpics {
+        result = result.withUpdatedAttributes(result.attributes + [TelepathShotHideAvatarMessageAttribute()])
+    }
+    if showOwnMessagesAsIncoming, message.author?.id == accountPeerId, !message.effectivelyIncoming(accountPeerId) {
+        result = result.withUpdatedFlags(result.flags.union(.Incoming)).withUpdatedAttributes(result.attributes + [TelepathShotIncomingMessageAttribute()])
+    }
+    return result
+}

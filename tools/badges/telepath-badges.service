@@ -1,0 +1,24 @@
+[Unit]
+Description=telepath badges
+After=network.target
+
+[Service]
+User=telepath-badges
+Group=telepath-badges
+ExecStart=/usr/bin/python3 /opt/telepath-badges/telepath_badges.py serve
+Restart=on-failure
+# read-only everywhere but its own state
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+# it writes own.json (device bindings, arrangements) in its state directory, and asks api.telegram.org for its bot.
+ReadWritePaths=/var/lib/telepath-badges
+ReadOnlyPaths=/etc/telepath-badges
+
+[Install]
+WantedBy=multi-user.target
