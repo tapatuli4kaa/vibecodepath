@@ -6,29 +6,21 @@ import SwiftSignalKit
 import TelegramPresentationData
 import ItemListUI
 
-// telepath: a row of settings ▸ telepath ▸ messages ▸ context menu: an action's menu icon, its title and either a switch
-// (whether it is in the menu itself) or, in edit mode, a handle to drag it to another place.
+// telepath: a row of settings ▸ telepath ▸ messages ▸ context menu: an action's menu icon, its title and, in edit
+// mode, a handle to drag it to another place.
 final class TelepathContextMenuActionItem: ListViewItem, ItemListItem {
     let presentationData: ItemListPresentationData
     let icon: UIImage?
     let title: String
-    let value: Bool
-    let enabled: Bool
-    let displaySwitch: Bool
     let displayReorderControl: Bool
     let sectionId: ItemListSectionId
-    let updated: (Bool) -> Void
 
-    init(presentationData: ItemListPresentationData, icon: UIImage?, title: String, value: Bool, enabled: Bool, displaySwitch: Bool, displayReorderControl: Bool, sectionId: ItemListSectionId, updated: @escaping (Bool) -> Void) {
+    init(presentationData: ItemListPresentationData, icon: UIImage?, title: String, displayReorderControl: Bool, sectionId: ItemListSectionId) {
         self.presentationData = presentationData
         self.icon = icon
         self.title = title
-        self.value = value
-        self.enabled = enabled
-        self.displaySwitch = displaySwitch
         self.displayReorderControl = displayReorderControl
         self.sectionId = sectionId
-        self.updated = updated
     }
 
     func nodeConfiguredForParams(async: @escaping (@escaping () -> Void) -> Void, params: ListViewItemLayoutParams, synchronousLoads: Bool, neighbors: ListViewItemNeighbors, completion: @escaping (ListViewItemNode, @escaping () -> (Signal<Void, NoError>?, (ListViewItemApply) -> Void)) -> Void) {
@@ -81,8 +73,6 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
 
     private let iconNode: ASImageNode
     private let titleNode: TextNode
-    private let switchNode: SwitchNode
-    private let switchGestureNode: ASDisplayNode
     private var reorderControlNode: ItemListEditableReorderControlNode?
 
     private let activateArea: AccessibilityAreaNode
@@ -113,35 +103,13 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
         self.titleNode = TextNode()
         self.titleNode.isUserInteractionEnabled = false
 
-        self.switchNode = SwitchNode()
-        self.switchGestureNode = ASDisplayNode()
-
         self.activateArea = AccessibilityAreaNode()
 
         super.init(layerBacked: false)
 
         self.addSubnode(self.iconNode)
         self.addSubnode(self.titleNode)
-        self.addSubnode(self.switchNode)
-        self.addSubnode(self.switchGestureNode)
         self.addSubnode(self.activateArea)
-
-        self.activateArea.activate = { [weak self] in
-            guard let self, let item = self.item, item.displaySwitch, item.enabled else {
-                return false
-            }
-            let value = !self.switchNode.isOn
-            self.switchNode.setOn(value, animated: true)
-            item.updated(value)
-            return true
-        }
-    }
-
-    override func didLoad() {
-        super.didLoad()
-
-        (self.switchNode.view as? UISwitch)?.addTarget(self, action: #selector(self.switchValueChanged(_:)), for: .valueChanged)
-        self.switchNode.view.accessibilityElementsHidden = true
     }
 
     func asyncLayout() -> (_ item: TelepathContextMenuActionItem, _ params: ListViewItemLayoutParams, _ neighbors: ItemListNeighbors) -> (ListViewItemNodeLayout, (Bool) -> Void) {
@@ -166,8 +134,6 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
                 let value = reorderControlLayout(theme)
                 reorderSizeAndApply = value
                 rightControlWidth = value.0 + 8.0
-            } else if item.displaySwitch {
-                rightControlWidth = 63.0 + 15.0 + 10.0
             }
 
             let leftInset: CGFloat = 16.0 + params.leftInset + 43.0
@@ -189,9 +155,6 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
                     self.backgroundNode.backgroundColor = theme.list.itemBlocksBackgroundColor
                     self.topStripeNode.backgroundColor = theme.list.itemBlocksSeparatorColor
                     self.bottomStripeNode.backgroundColor = theme.list.itemBlocksSeparatorColor
-                    self.switchNode.frameColor = theme.list.itemSwitchColors.frameColor
-                    self.switchNode.contentColor = theme.list.itemSwitchColors.contentColor
-                    self.switchNode.handleColor = theme.list.itemSwitchColors.handleColor
                 }
 
                 if self.backgroundNode.supernode == nil {
@@ -237,22 +200,6 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
                 let _ = titleApply()
                 self.titleNode.frame = CGRect(origin: CGPoint(x: leftInset, y: floorToScreenPixels((contentSize.height - titleLayout.size.height) / 2.0) + 1.0), size: titleLayout.size)
 
-                if let switchView = self.switchNode.view as? UISwitch {
-                    if self.switchNode.bounds.size.width.isZero {
-                        switchView.sizeToFit()
-                    }
-                    let switchSize = switchView.bounds.size
-                    self.switchNode.frame = CGRect(origin: CGPoint(x: params.width - params.rightInset - switchSize.width - 15.0, y: floor((contentSize.height - switchSize.height) / 2.0)), size: switchSize)
-                    if switchView.isOn != item.value {
-                        switchView.setOn(item.value, animated: animated)
-                    }
-                    switchView.isEnabled = item.enabled
-                }
-                self.switchGestureNode.frame = self.switchNode.frame
-                self.switchGestureNode.isHidden = true
-                transition.updateAlpha(node: self.switchNode, alpha: item.displaySwitch ? 1.0 : 0.0)
-                self.switchNode.isUserInteractionEnabled = item.displaySwitch && item.enabled
-
                 if let reorderSizeAndApply {
                     let reorderFrame = CGRect(origin: CGPoint(x: params.width - params.rightInset - reorderSizeAndApply.0, y: 0.0), size: CGSize(width: reorderSizeAndApply.0, height: contentSize.height))
                     if self.reorderControlNode == nil {
@@ -274,18 +221,7 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
 
                 self.activateArea.frame = CGRect(origin: CGPoint(x: params.leftInset, y: 0.0), size: CGSize(width: params.width - params.leftInset - params.rightInset, height: contentSize.height))
                 self.activateArea.accessibilityLabel = item.title
-                if item.displaySwitch {
-                    self.activateArea.accessibilityValue = item.value ? item.presentationData.strings.VoiceOver_Common_On : item.presentationData.strings.VoiceOver_Common_Off
-                    self.activateArea.accessibilityHint = item.presentationData.strings.VoiceOver_Common_SwitchHint
-                } else {
-                    self.activateArea.accessibilityValue = nil
-                    self.activateArea.accessibilityHint = nil
-                }
-                var traits: UIAccessibilityTraits = item.displaySwitch ? .button : .staticText
-                if item.displaySwitch && !item.enabled {
-                    traits.insert(.notEnabled)
-                }
-                self.activateArea.accessibilityTraits = traits
+                self.activateArea.accessibilityTraits = .staticText
                 self.activateArea.view.accessibilityCustomActions = reorderSizeAndApply != nil ? self.itemListReorderAccessibilityCustomActions(strings: item.presentationData.strings) : nil
             })
         }
@@ -304,11 +240,5 @@ private final class TelepathContextMenuActionItemNode: ListViewItemNode, ItemLis
 
     override func animateRemoved(_ currentTimestamp: Double, duration: Double) {
         self.layer.animateAlpha(from: 1.0, to: 0.0, duration: 0.15, removeOnCompletion: false)
-    }
-
-    @objc private func switchValueChanged(_ switchView: UISwitch) {
-        if let item = self.item {
-            item.updated(switchView.isOn)
-        }
     }
 }

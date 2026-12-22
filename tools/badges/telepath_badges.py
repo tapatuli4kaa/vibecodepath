@@ -40,6 +40,13 @@ chat. an arrangement can only reorder or hide what was granted, never add a
 badge or change a title. bindings and arrangements live in own.json, written
 by the service; the bot token is in /etc/telepath-badges/bot.token.
 
+settings profiles: the app publishes a profile of telepath's options (POST
+/v1/profiles {"name", "values"}) and gets a random 12 character code, the time
+the link stops working and a token; GET /v1/profile/<code> gives the name and
+the options to anyone with the code, and POST /v1/profile/revoke {"code",
+"token"} removes it. nothing says who published one, there is no listing, and
+the server keeps only the token's hash. one file per profile in profiles/.
+
 every request must carry X-Telepath-Client: "<unix time>.<hex hmac-sha256>"
 over "<time>\n<method>\n<path>" with the client key in
 /etc/telepath-badges/client.key, which only the app's builds hold (a ci
@@ -85,6 +92,16 @@ CLOCK_SKEW = 300
 MAX_BODY = 16384
 # the most keys one batch lookup answers.
 MAX_BATCH = 100
+PROFILES_DIR = os.path.join(DATA_DIR, "profiles")
+# no i, l, o or u, which are misread; the app reads them as 1, 1, 0 and v.
+PROFILE_ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+PROFILE_CODE_RE = re.compile("^[%s]{12}$" % PROFILE_ALPHABET)
+PROFILE_KEY_RE = re.compile(r"^telepath\.[A-Za-z0-9.]{1,80}$")
+PROFILE_TTL = 90 * 24 * 3600
+MAX_PROFILES = 5000
+MAX_PROFILE_VALUES = 250
+MAX_PROFILE_NAME = 64
+MAX_PROFILE_STRING = 4096
 
 
 def user_key(user_id):
@@ -329,6 +346,88 @@ def save_own(data):
     os.replace(tmp, OWN_PATH)
 
 
+def clean_profile(body):
+    """the name and options of a profile to publish; None when the body is not one."""
+    name = body.get("name")
+    values = body.get("values")
+    if not isinstance(name, str) or not isinstance(values, dict) or len(values) > MAX_PROFILE_VALUES:
+        return None
+    name = "".join(c for c in name if c.isprintable()).strip()[:MAX_PROFILE_NAME]
+    if not name:
+        return None
+    for key, value in values.items():
+        if not PROFILE_KEY_RE.match(key):
+            return None
+        if isinstance(value, bool):
+            continue
+        if isinstance(value, int) and -2 ** 31 <= value < 2 ** 31:
+            continue
+        if isinstance(value, str) and len(value) <= MAX_PROFILE_STRING:
+            continue
+        return None
+    return {"name": name, "values": values}
+
+
+class Profiles:
+    """the published settings profiles, one file each."""
+
+    def __init__(self, directory=PROFILES_DIR):
+        self.directory = directory
+        self.lock = threading.Lock()
+
+    def path(self, code):
+        return os.path.join(self.directory, code + ".json")
+
+    def load(self, code):
+        """a published profile that is still valid."""
+        try:
+            with open(self.path(code), encoding="utf-8") as f:
+                entry = json.load(f)
+        except (FileNotFoundError, ValueError):
+            return None
+        return entry if entry["exp"] > time.time() else None
+
+    def make_room(self):
+        """removes the expired ones when there are too many; whether there is room for one more."""
+        names = [n for n in os.listdir(self.directory) if n.endswith(".json")]
+        if len(names) < MAX_PROFILES:
+            return True
+        # a file is written once, so its age is its profile's.
+        oldest = time.time() - PROFILE_TTL
+        left = len(names)
+        for name in names:
+            path = os.path.join(self.directory, name)
+            if os.stat(path).st_mtime < oldest:
+                os.remove(path)
+                left -= 1
+        return left < MAX_PROFILES
+
+    def publish(self, profile):
+        with self.lock:
+            os.makedirs(self.directory, mode=0o750, exist_ok=True)
+            if not self.make_room():
+                return None
+            code = "".join(secrets.choice(PROFILE_ALPHABET) for _ in range(12))
+            token = secrets.token_urlsafe(24)
+            expires = int(time.time()) + PROFILE_TTL
+            entry = dict(profile, exp=expires, token=hashlib.sha256(token.encode()).hexdigest())
+            fd, tmp = tempfile.mkstemp(dir=self.directory, prefix=".profile-")
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(entry, f, ensure_ascii=False, separators=(",", ":"))
+            os.replace(tmp, self.path(code))
+            return {"code": code, "token": token, "expires": expires}
+
+    def revoke(self, code, token):
+        with self.lock:
+            entry = self.load(code)
+            if entry is None:
+                return False
+            if not hmac.compare_digest(entry["token"], hashlib.sha256(token.encode()).hexdigest()):
+                return False
+            os.remove(self.path(code))
+            return True
+
+
 def load_client_key():
     try:
         with open(CLIENT_KEY_PATH, encoding="utf-8") as f:
@@ -425,6 +524,7 @@ def serve():
     key = load_key()
     index = Index()
     own = Own()
+    profiles = Profiles()
     client_key = load_client_key()
     bot = None
     try:
@@ -467,6 +567,12 @@ def serve():
                 self.reply(200, signed_answer(key, parts[2], index.get(parts[2], own)))
             elif len(parts) == 2 and parts[0] == "v1" and parts[1] == "rev":
                 self.reply(200, {"rev": revision(index.current_mtime(), own.current_revision())})
+            elif len(parts) == 3 and parts[0] == "v1" and parts[1] == "profile" and PROFILE_CODE_RE.match(parts[2]):
+                entry = profiles.load(parts[2])
+                if entry is None:
+                    self.reply(404)
+                else:
+                    self.reply(200, {"name": entry["name"], "values": entry["values"]})
             else:
                 self.reply(404)
 
@@ -492,6 +598,24 @@ def serve():
                     self.reply(400)
                 else:
                     self.reply(200, batch_answers(key, keys, lambda k: index.get(k, own)))
+            elif path == "v1/profiles":
+                profile = clean_profile(body)
+                if profile is None:
+                    self.reply(400)
+                    return
+                published = profiles.publish(profile)
+                if published is None:
+                    self.reply(503)
+                else:
+                    self.reply(200, published)
+            elif path == "v1/profile/revoke":
+                code, token = body.get("code"), body.get("token")
+                if not isinstance(code, str) or not PROFILE_CODE_RE.match(code) or not isinstance(token, str):
+                    self.reply(400)
+                elif profiles.revoke(code, token):
+                    self.reply(200, {})
+                else:
+                    self.reply(404)
             elif path == "v1/bind/status":
                 code = body.get("code")
                 state = own.status(code) if isinstance(code, str) else None

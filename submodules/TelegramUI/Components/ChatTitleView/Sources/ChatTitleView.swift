@@ -314,7 +314,7 @@ public final class ChatTitleView: UIView, NavigationBarTitleView {
                                     if !peerView.isContact, !TelepathFlags.profileHidesInPlainText(.phone, own: false), let user = peer as? TelegramUser, !user.flags.contains(.isSupport), user.botInfo == nil, let phone = user.phone, !phone.isEmpty {
                                         segments = [.text(0, NSAttributedString(string: formatPhoneNumber(context: self.context, number: phone), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor))]
                                     } else {
-                                        segments = [.text(0, NSAttributedString(string: EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor))]
+                                        segments = [.text(0, telepathFallbackNameStyled(NSAttributedString(string: EnginePeer(peer).displayTitle(strings: self.strings, displayOrder: self.nameDisplayOrder), font: titleFont, textColor: titleTheme.rootController.navigationBar.primaryTextColor), isFallback: EnginePeer(peer).telepathNameIsFallback))] // Telepath: a stand-in for an invisible name stands out.
                                     }
                                 }
                                 if peer.id != self.context.account.peerId {

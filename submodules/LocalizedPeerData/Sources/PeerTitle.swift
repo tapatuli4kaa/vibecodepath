@@ -19,7 +19,7 @@ public extension EnginePeer {
                 return lastName
             } else if !rawFirstName.isEmpty || !rawLastName.isEmpty {
                 // Telepath: the name was only invisible characters.
-                return telepathInvisibleNameFallback(username: user.addressName, phone: user.phone)
+                return telepathInvisibleNameFallback(username: user.addressName)
             } else if let _ = user.phone {
                 return "" //formatPhoneNumber("+\(phone)")
             } else {
@@ -64,7 +64,7 @@ public extension EnginePeer {
                 return lastName
             } else if !rawFirstName.isEmpty || !rawLastName.isEmpty {
                 // Telepath: the name was only invisible characters.
-                return telepathInvisibleNameFallback(username: user.addressName, phone: user.phone)
+                return telepathInvisibleNameFallback(username: user.addressName, unknownName: TelepathStrings(strings).unknownName)
             } else if let _ = user.phone {
                 return "" //formatPhoneNumber("+\(phone)")
             } else {
@@ -72,10 +72,10 @@ public extension EnginePeer {
             }
         case let .legacyGroup(group):
             // Telepath: "fix invisible name".
-            return telepathSanitizedTitleOrFallback(group.title, username: nil)
+            return telepathSanitizedTitleOrFallback(group.title, username: nil, unknownName: TelepathStrings(strings).unknownName)
         case let .channel(channel):
             // Telepath: "fix invisible name".
-            return telepathSanitizedTitleOrFallback(channel.title, username: channel.addressName)
+            return telepathSanitizedTitleOrFallback(channel.title, username: channel.addressName, unknownName: TelepathStrings(strings).unknownName)
         case let .community(community):
             return community.title
         case .secretChat:

@@ -1189,6 +1189,9 @@ public class ItemListPeerItemNode: ItemListRevealOptionsItemNode, ItemListItemNo
                 titleAttributedString = NSAttributedString(string: item.presentationData.strings.DialogList_Replies, font: currentBoldFont, textColor: titleColor)
             } else if item.peer.id.isAnonymousSavedMessages {
                 titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_AuthorHidden, font: currentBoldFont, textColor: titleColor)
+            } else if let fallbackName = TelepathStrings(item.presentationData.strings).fallbackName(for: item.peer) {
+                // Telepath: a stand-in for an invisible name stands out.
+                titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: fallbackName, font: currentBoldFont, textColor: titleColor), isFallback: true)
             } else if case let .user(user) = item.peer {
                 if let firstName = user.firstName, let lastName = user.lastName, !firstName.isEmpty, !lastName.isEmpty {
                     let string = NSMutableAttributedString()

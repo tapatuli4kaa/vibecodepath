@@ -3,7 +3,7 @@ import Foundation
 // telepath: the chat export, its exported chats screen and editing a forward's text (telepath ▸ messages).
 extension TelepathStrings {
     /// the russian form for `count`: one (1, 21…), few (2–4, 22–24…) or many.
-    private func russianPlural(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
+    func russianPlural(_ count: Int, _ one: String, _ few: String, _ many: String) -> String {
         let value = abs(count)
         let lastTwo = value % 100
         let last = value % 10

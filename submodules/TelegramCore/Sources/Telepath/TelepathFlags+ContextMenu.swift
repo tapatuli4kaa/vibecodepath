@@ -40,16 +40,19 @@ extension TelepathFlags {
         return !contextMenuHiddenActions.contains(action.rawValue)
     }
 
-    public static func setContextMenuShows(_ action: TelepathContextMenuAction, _ value: Bool) {
-        guard action.canHide else {
-            return
-        }
+    /// Stores telepath's actions as the settings arrange them: the ones in the menu itself, then the ones in its telepath
+    /// row's list, each in order. An action in neither keeps where it was. Announced once, as one change.
+    public static func setContextMenuArrangement(menu: [TelepathContextMenuAction], list: [TelepathContextMenuAction]) {
         var hidden = contextMenuHiddenActions
-        if value {
+        for action in menu {
             hidden.remove(action.rawValue)
-        } else {
+        }
+        for action in list {
             hidden.insert(action.rawValue)
         }
-        contextMenuHiddenActions = hidden
+        hidden = TelepathContextMenuAction.hidden(hidden)
+        let hiddenNames = TelepathContextMenuAction.allCases.map(\.rawValue).filter { hidden.contains($0) }
+        let order = TelepathContextMenuAction.storedOrder((menu + list).map(\.rawValue))
+        setStrings(["contextMenuHiddenActions": hiddenNames.joined(separator: ","), "contextMenuOrder": order.joined(separator: ",")])
     }
 }

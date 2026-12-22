@@ -504,7 +504,8 @@ public func presentCustomNotificationSoundFilePicker(context: AccountContext, co
             return
         }
         
-        if !url.startAccessingSecurityScopedResource() {
+        // Telepath: the picker gives a copy in the app's own container, which has no scope to access.
+        if !url.startAccessingSecurityScopedResource() && !FileManager.default.isReadableFile(atPath: url.path) {
             Logger.shared.log("NotificationSoundSelection", "startAccessingSecurityScopedResource failed")
             return
         }

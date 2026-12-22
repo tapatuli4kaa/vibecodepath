@@ -706,6 +706,7 @@ public final class ChatTitleComponent: Component {
             var titleVerifiedIcon: ChatTitleCredibilityIcon = .none
             var titleStatusIcon: ChatTitleCredibilityIcon = .none
             // Telepath
+            var telepathTitleIsFallbackName = false
             var telepathBadgesUserId: Int64?
             var telepathBadgeFileIds: [Int64] = []
             // Telepath: the `.left` badges (`telepathBadgeFileIds` are the `.right` ones).
@@ -773,6 +774,7 @@ public final class ChatTitleComponent: Component {
                                     content: .text(formatPhoneNumber(context: component.context, number: phone))
                                 )]
                             } else {
+                                telepathTitleIsFallbackName = EnginePeer(peer).telepathNameIsFallback // Telepath
                                 titleSegments = [AnimatedTextComponent.Item(
                                     id: AnyHashable(0),
                                     isUnbreakable: true,
@@ -1525,8 +1527,9 @@ public final class ChatTitleComponent: Component {
             let titleSize = self.title.update(
                 transition: transition,
                 component: AnyComponent(AnimatedTextComponent(
-                    font: Font.semibold(17.0),
-                    color: component.theme.chat.inputPanel.panelControlColor,
+                    // Telepath: a stand-in for an invisible name stands out.
+                    font: telepathTitleIsFallbackName ? telepathFallbackNameFont(Font.semibold(17.0)) : Font.semibold(17.0),
+                    color: telepathTitleIsFallbackName ? telepathFallbackNameColor(component.theme.chat.inputPanel.panelControlColor) : component.theme.chat.inputPanel.panelControlColor,
                     items: titleSegments,
                     noDelay: false,
                     animateScale: true,

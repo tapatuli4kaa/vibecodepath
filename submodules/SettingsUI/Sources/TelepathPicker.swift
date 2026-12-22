@@ -34,7 +34,6 @@ private final class TelepathPickerReferenceContentSource: ContextReferenceConten
 
 /// shows `options` in a menu over `controller`, anchored to the value of the row `sourceNode` draws.
 func telepathPresentPicker(context: AccountContext, controller: ViewController, sourceNode: ItemListDisclosureItemNode, options: [TelepathPickerOption]) {
-    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     var items: [ContextMenuItem] = []
     for option in options {
         let isSelected = option.isSelected
@@ -50,9 +49,15 @@ func telepathPresentPicker(context: AccountContext, controller: ViewController, 
             action()
         }, accessibilityIsSelected: isSelected)))
     }
+    telepathPresentRowMenu(context: context, controller: controller, sourceNode: sourceNode, sourceView: sourceNode.labelNode.view, items: items)
+}
+
+/// shows `items` in a menu over `controller`, anchored to `sourceView` of the row `sourceNode` draws.
+func telepathPresentRowMenu(context: AccountContext, controller: ViewController, sourceNode: ItemListDisclosureItemNode, sourceView: UIView, items: [ContextMenuItem]) {
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
     let contextController = makeContextController(
         presentationData: presentationData,
-        source: .reference(TelepathPickerReferenceContentSource(sourceView: sourceNode.labelNode.view)),
+        source: .reference(TelepathPickerReferenceContentSource(sourceView: sourceView)),
         items: .single(ContextController.Items(content: .list(items))),
         gesture: nil
     )

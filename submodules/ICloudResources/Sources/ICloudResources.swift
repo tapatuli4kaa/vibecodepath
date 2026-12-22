@@ -123,8 +123,13 @@ private func audioArtworkData(from asset: AVURLAsset) -> Data? {
 
 private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
     if #available(iOSApplicationExtension 9.0, iOS 9.0, *) {
-        guard url.startAccessingSecurityScopedResource() else {
-            return nil
+        // Telepath: a picked file can be a copy in the app's own container, which needs no scope: `false` then only says
+        // there is nothing to access, not that the file cannot be read.
+        let isAccessing = url.startAccessingSecurityScopedResource()
+        defer {
+            if isAccessing {
+                url.stopAccessingSecurityScopedResource()
+            }
         }
         
         guard let urlData = try? url.bookmarkData(options: URL.BookmarkCreationOptions.suitableForBookmarkFile, includingResourceValuesForKeys: nil, relativeTo: nil) else {
@@ -184,8 +189,6 @@ private func descriptionWithUrl(_ url: URL) -> ICloudFileDescription? {
             fileSize: fileSize,
             audioMetadata: audioMetadata
         )
-        
-        url.stopAccessingSecurityScopedResource()
         
         return result
     } else {
@@ -253,13 +256,17 @@ public func iCloudFileDescription(_ url: URL) -> Signal<ICloudFileDescription?, 
 
 private final class ICloudFileResourceCopyItem: EngineRawMediaResourceDataFetchCopyLocalItem {
     private let url: URL
+    private let isAccessing: Bool
     
-    init(url: URL) {
+    init(url: URL, isAccessing: Bool) {
         self.url = url
+        self.isAccessing = isAccessing
     }
     
     deinit {
-        self.url.stopAccessingSecurityScopedResource()
+        if self.isAccessing {
+            self.url.stopAccessingSecurityScopedResource()
+        }
     }
     
     func copyTo(url: URL) -> Bool {
@@ -298,7 +305,9 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
             }
         }
         
-        guard url.startAccessingSecurityScopedResource() else {
+        // Telepath: a copy in the app's own container has no scope to access and is readable without one.
+        let isAccessing = url.startAccessingSecurityScopedResource()
+        if !isAccessing && !FileManager.default.isReadableFile(atPath: url.path) {
             subscriber.putCompletion()
             return EmptyDisposable
         }
@@ -323,7 +332,7 @@ public func fetchICloudFileResource(resource: ICloudFileResource) -> Signal<Engi
                     subscriber.putNext(.moveTempFile(file: tempFile))
                 }
             } else {
-                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url)))
+                subscriber.putNext(.copyLocalItem(ICloudFileResourceCopyItem(url: url, isAccessing: isAccessing)))
             }
             subscriber.putCompletion()
         }

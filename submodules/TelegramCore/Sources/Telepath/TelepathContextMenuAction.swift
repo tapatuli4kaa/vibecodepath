@@ -49,19 +49,25 @@ public enum TelepathContextMenuAction: String, CaseIterable {
     case delete
     case select
 
-    /// Whether the action can take another place in the menu. The telepath row and delete keep theirs.
+    /// Whether telepath added the action to the menu. Only these can be moved, in the menu or into its telepath row's
+    /// list; telegram's own actions always stay where telegram puts them.
+    public var isTelepathAction: Bool {
+        switch self {
+        case .copyStickerId, .shot, .renameFile, .hideForwardName, .saveToCloud, .selectFromUser, .restrict:
+            return true
+        default:
+            return false
+        }
+    }
+
+    /// Whether the action can take another place in the menu.
     public var canMove: Bool {
-        return self != .telepath && self != .delete
+        return self.isTelepathAction
     }
 
     /// Whether the action can go into the telepath row's list instead of the menu itself.
     public var canHide: Bool {
-        switch self {
-        case .copy, .edit, .forward, .delete, .select, .telepath:
-            return false
-        default:
-            return true
-        }
+        return self.isTelepathAction
     }
 
     /// Every action in the stored order: unknown and repeated names are ignored, actions the order does not name follow

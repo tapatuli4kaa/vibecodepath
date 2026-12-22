@@ -101,7 +101,7 @@ public struct TelepathStrings {
     public var appearanceStickersAndEmoji: String { return self.text("Stickers, Emoji & Keyboard", "Стикеры, эмодзи и клавиатура") }
     public var appearanceChatsAndChannels: String { return self.text("Chats & Channels", "Чаты и каналы") }
     public var settingsProfiles: String { return self.text("Settings Profiles", "Профили настроек") }
-    public var settingsProfilesInfo: String { return self.text("Save telepath's switches as a named profile, switch between profiles in one tap, and share them as a file.", "Сохраняйте переключатели telepath как именованный профиль, переключайтесь между профилями в одно нажатие и делитесь ими файлом.") }
+    public var settingsProfilesInfo: String { return self.text("Save telepath's settings as a named profile, switch between profiles in one tap, and share them by link.", "Сохраняйте настройки telepath в виде профилей, переключайтесь между ними одним касанием и делитесь ими по ссылке.") }
     public var settingsDebugHeader: String { return self.text("DEBUG", "ОТЛАДКА") }
     public var settingsCrashLogs: String { return self.text("Crash Logs", "Журналы сбоев") }
     public var settingsReloadBadges: String { return self.text("Reset Badge Cache and Reload", "Сбросить кэш бейджей и обновить") }

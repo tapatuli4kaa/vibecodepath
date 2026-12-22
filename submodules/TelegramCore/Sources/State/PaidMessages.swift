@@ -40,11 +40,15 @@ func _internal_getPaidMessagesRevenue(account: Account, scopePeerId: PeerId, pee
     }
 }
 
-func _internal_addNoPaidMessagesException(account: Account, scopePeerId: PeerId, peerId: PeerId, refundCharged: Bool) -> Signal<Never, NoError> {
+// Telepath: emits whether the server took the request. Upstream dropped the server's error and hid the fee bar all the
+// same, so a refund that was refused looked as if it had gone through. A refund is also checked: when the user's stars are
+// still counted after it (the exception was there already, so the request changed nothing), the fee is put back and
+// removed again with the refund.
+func _internal_addNoPaidMessagesException(account: Account, scopePeerId: PeerId, peerId: PeerId, refundCharged: Bool) -> Signal<Bool, NoError> {
     return account.postbox.transaction { transaction -> (Api.InputPeer?, Api.InputUser?) in
         return (transaction.getPeer(scopePeerId).flatMap(apiInputPeer), transaction.getPeer(peerId).flatMap(apiInputUser))
     }
-    |> mapToSignal { scopeInputPeer, inputUser -> Signal<Never, NoError> in
+    |> mapToSignal { scopeInputPeer, inputUser -> Signal<Bool, NoError> in
         if scopePeerId != account.peerId {
             if scopeInputPeer == nil {
                 return .never()
@@ -60,14 +64,50 @@ func _internal_addNoPaidMessagesException(account: Account, scopePeerId: PeerId,
         if scopePeerId != account.peerId, scopeInputPeer != nil {
             flags |= (1 << 1)
         }
-        return account.network.request(Api.functions.account.toggleNoPaidMessagesException(flags: flags, parentPeer: scopeInputPeer, userId: inputUser))
-        |> `catch` { _ -> Signal<Api.Bool, NoError> in
-            return .single(.boolFalse)
-        } |> mapToSignal { _ in
-            return account.postbox.transaction { transaction -> Void in
+        func toggle(_ flags: Int32) -> Signal<Bool, NoError> {
+            return account.network.request(Api.functions.account.toggleNoPaidMessagesException(flags: flags, parentPeer: scopeInputPeer, userId: inputUser))
+            |> map { result -> Bool in
+                if case .boolTrue = result {
+                    return true
+                }
+                return false
+            }
+            |> `catch` { error -> Signal<Bool, NoError> in
+                Logger.shared.log("PaidMessages", "toggleNoPaidMessagesException(flags: \(flags)) failed: \(error.errorDescription ?? "unknown")")
+                return .single(false)
+            }
+        }
+        
+        var request = toggle(flags)
+        if refundCharged {
+            request = request
+            |> mapToSignal { success -> Signal<Bool, NoError> in
+                if !success {
+                    return .single(false)
+                }
+                return _internal_getPaidMessagesRevenue(account: account, scopePeerId: scopePeerId, peerId: peerId)
+                |> mapToSignal { revenue -> Signal<Bool, NoError> in
+                    guard let revenue, revenue.value > 0 else {
+                        return .single(true)
+                    }
+                    let requirePaymentFlags = (flags & ~(1 << 0)) | (1 << 2)
+                    return toggle(requirePaymentFlags)
+                    |> mapToSignal { _ -> Signal<Bool, NoError> in
+                        return toggle(flags)
+                    }
+                }
+            }
+        }
+        
+        return request
+        |> mapToSignal { success -> Signal<Bool, NoError> in
+            if !success {
+                return .single(false)
+            }
+            return account.postbox.transaction { transaction -> Bool in
                 if scopePeerId != account.peerId, scopeInputPeer != nil {
                     guard var data = transaction.getMessageHistoryThreadInfo(peerId: scopePeerId, threadId: peerId.toInt64())?.data.get(MessageHistoryThreadData.self) else {
-                        return
+                        return true
                     }
                     data.isMessageFeeRemoved = true
                     
@@ -84,10 +124,9 @@ func _internal_addNoPaidMessagesException(account: Account, scopePeerId: PeerId,
                         return cachedData
                     })
                 }
+                return true
             }
-            |> ignoreValues
         }
-        |> ignoreValues
     }
 }
 

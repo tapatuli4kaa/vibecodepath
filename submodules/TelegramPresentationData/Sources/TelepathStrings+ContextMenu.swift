@@ -7,8 +7,10 @@ extension TelepathStrings {
     // MARK: - Settings
 
     public var contextMenuSettings: String { return self.text("Context Menu", "Контекстное меню") }
-    public var contextMenuActionsHeader: String { return self.text("ACTIONS", "ДЕЙСТВИЯ") }
-    public var contextMenuActionsInfo: String { return self.text("An action that is turned off is not gone: it moves into the menu's telepath row. In Edit mode drag actions to change their order. The telepath row and Delete stay in place; Copy, Edit, Forward, Delete and Select are always in the menu.", "Выключенное действие не пропадает, а переносится в пункт telepath меню. В режиме правки действия можно перетаскивать, меняя их порядок. Пункт telepath и «Удалить» остаются на месте; «Копировать», «Изменить», «Переслать», «Удалить» и «Выбрать» всегда в меню.") }
+    public var contextMenuInMenuHeader: String { return self.text("IN THE CONTEXT MENU", "В САМОМ КОНТЕКСТНОМ МЕНЮ") }
+    /// The divider between the menu's own actions and the ones its telepath row opens.
+    public var contextMenuInListHeader: String { return self.text("UNDER THE TELEPATH BUTTON", "ПОД КНОПКОЙ TELEPATH") }
+    public var contextMenuActionsInfo: String { return self.text("Tap Edit to drag actions: change their order or move them across the divider. Actions below it open from the menu's telepath button.", "Нажмите «Изм.», чтобы перетаскивать действия: менять их порядок или переносить через разделитель. Действия под ним открываются кнопкой telepath в контекстном меню.") }
 
     // MARK: - The menu's telepath row
 

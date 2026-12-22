@@ -190,7 +190,8 @@ private func telepathShotSettingsEntries(strings: TelepathStrings, presentationS
 
     entries.append(TelepathShotSettingsEntry(id: telepathShotQuickAccessId, sectionId: 3, row: .link(strings.shotQuickAccess), deepLink: telepathRow(deepLink: "shot/sheet")))
     entries.append(TelepathShotSettingsEntry(id: telepathShotQuickAccessInfoId, sectionId: 3, row: .info(strings.shotQuickAccessInfo), deepLink: nil))
-    return entries
+    // the options are listed in their own order, looks and contents mixed; the list needs its entries sorted by id.
+    return entries.sorted()
 }
 
 /// Telepath: the shot's settings page, for the shot sheet's "all shot settings".

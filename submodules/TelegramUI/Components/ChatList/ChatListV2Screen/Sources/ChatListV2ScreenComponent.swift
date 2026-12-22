@@ -980,6 +980,11 @@ final class ChatListV2ScreenComponent: Component {
                 }
             }
             self.page?.setInlineNavigationLocation(highlighted, animated: !transition.animation.isImmediate)
+            // Telepath: a folder left with the forum open kept its rows folded and the forum's mark lit, which showed at
+            // the screen's edge beside the next folder.
+            for (_, page) in self.pages where page !== self.page {
+                page.setInlineNavigationLocation(nil, animated: !transition.animation.isImmediate)
+            }
             // The avatars column takes the pinned rows' colour as the forum slides in (CLCN:851-857).
             transition.setBackgroundColor(view: self.pagesContainer, color: environment.theme.chatList.backgroundColor.mixedWith(environment.theme.chatList.pinnedItemBackgroundColor, alpha: self.inlineFraction))
             self.applyHeaderOffset(transition: transition)

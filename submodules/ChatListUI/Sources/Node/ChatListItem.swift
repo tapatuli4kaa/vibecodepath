@@ -3744,7 +3744,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                 } else {
                                     textColor = theme.titleColor
                                 }
-                                titleAttributedString = NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor)
+                                titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor), isFallback: itemPeer.chatOrMonoforumMainPeer?.telepathNameIsFallback ?? false) // Telepath: a stand-in for an invisible name stands out.
                                 
                                 if case let .channel(channel) = itemPeer.peer, channel.flags.contains(.isMonoforum) {
                                     titleBadgeText = item.presentationData.strings.ChatList_MonoforumLabel
@@ -3754,7 +3754,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     } else if let threadInfo = threadInfo {
                         titleAttributedString = NSAttributedString(string: threadInfo.info.title, font: titleFont, textColor: theme.titleColor)
                     } else if let message = messages.last, case let .user(author) = message.author, displayAsMessage {
-                        titleAttributedString = NSAttributedString(string: author.id == account.peerId ? item.presentationData.strings.DialogList_You : EnginePeer.user(author).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder), font: titleFont, textColor: theme.titleColor)
+                        titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: author.id == account.peerId ? item.presentationData.strings.DialogList_You : EnginePeer.user(author).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder), font: titleFont, textColor: theme.titleColor), isFallback: author.id != account.peerId && EnginePeer.user(author).telepathNameIsFallback) // Telepath
                     } else if isPeerGroup {
                         titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_ArchivedChatsTitle, font: titleFont, textColor: theme.titleColor)
                     } else if itemPeer.chatMainPeer?.id == item.context.account.peerId {
@@ -3777,7 +3777,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if case let .channel(channel) = itemPeer.peer, channel.flags.contains(.isMonoforum) {
                             titleBadgeText = item.presentationData.strings.ChatList_MonoforumLabel
                         }
-                        titleAttributedString = NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor)
+                        titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: displayTitle, font: titleFont, textColor: textColor), isFallback: itemPeer.chatOrMonoforumMainPeer?.telepathNameIsFallback ?? false) // Telepath: a stand-in for an invisible name stands out.
                     }
                 case .group:
                     titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_ArchivedChatsTitle, font: titleFont, textColor: theme.titleColor)
@@ -4864,24 +4864,29 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         } else {
                             inlineNavigationMarkLayer = SimpleLayer()
                             strongSelf.inlineNavigationMarkLayer = inlineNavigationMarkLayer
+                            // Telepath: the mark keeps to its row and fades, where upstream's stood half outside the row
+                            // and was only moved off its edge when it went: beside another folder's page it stayed in sight.
                             inlineNavigationMarkLayer.cornerRadius = 4.0
+                            inlineNavigationMarkLayer.maskedCorners = [.layerMaxXMinYCorner, .layerMaxXMaxYCorner]
                             animateIn = true
                             strongSelf.layer.addSublayer(inlineNavigationMarkLayer)
                         }
                         inlineNavigationMarkLayer.backgroundColor = item.presentationData.theme.list.itemAccentColor.cgColor
                         let markHeight: CGFloat = 50.0
-                        var markFrame = CGRect(origin: CGPoint(x: -4.0, y: avatarFrame.midY - markHeight * 0.5), size: CGSize(width: 8.0, height: markHeight))
-                        markFrame.origin.x -= (1.0 - inlineNavigationLocation.progress) * markFrame.width * 0.5
+                        let markFrame = CGRect(origin: CGPoint(x: 0.0, y: avatarFrame.midY - markHeight * 0.5), size: CGSize(width: 4.0, height: markHeight))
                         if animateIn {
                             inlineNavigationMarkLayer.frame = markFrame
-                            transition.animatePositionAdditive(layer: inlineNavigationMarkLayer, offset: CGPoint(x: -markFrame.width * 0.5, y: 0.0))
+                            inlineNavigationMarkLayer.opacity = 0.0
                         } else {
                             transition.updateFrame(layer: inlineNavigationMarkLayer, frame: markFrame)
                         }
+                        transition.updateAlpha(layer: inlineNavigationMarkLayer, alpha: inlineNavigationLocation.progress)
                     } else {
                         if let inlineNavigationMarkLayer = strongSelf.inlineNavigationMarkLayer {
                             strongSelf.inlineNavigationMarkLayer = nil
-                            transition.updatePosition(layer: inlineNavigationMarkLayer, position: CGPoint(x: -inlineNavigationMarkLayer.bounds.width * 0.5, y: avatarFrame.midY))
+                            transition.updateAlpha(layer: inlineNavigationMarkLayer, alpha: 0.0, completion: { [weak inlineNavigationMarkLayer] _ in
+                                inlineNavigationMarkLayer?.removeFromSuperlayer()
+                            })
                         }
                     }
                     

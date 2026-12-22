@@ -9,6 +9,9 @@ depends on is off) opens the page without a blink.
 the list is checked against the code by `build-system/Make/tests/test_telepath_deep_links.py`
 (`python3 -m unittest discover -s build-system/Make/tests`): add a row's link here when you add one there.
 
+a published settings profile has a link of its own, `tp://profile/<code>`: it opens the settings profiles page, fetches the
+profile and shows what it would change; nothing changes until "apply" is tapped there.
+
 ## telepath's settings
 
 - `tp://settings`

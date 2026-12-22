@@ -1409,6 +1409,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
         
         if let peer = peer {
             var title: String
+            var telepathTitleIsFallbackName = false // Telepath: a stand-in for an invisible name stands out.
             if peer.id == self.context.account.peerId && !self.isSettings && !self.isMyProfile {
                 if case .replyThread = self.chatLocation {
                     title = presentationData.strings.Conversation_MyNotes
@@ -1422,6 +1423,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
                 title = threadData.info.title
             } else {
                 title = peer.displayTitle(strings: presentationData.strings, displayOrder: presentationData.nameDisplayOrder)
+                telepathTitleIsFallbackName = peer.telepathNameIsFallback
             }
             title = title.replacingOccurrences(of: "\u{1160}", with: "").replacingOccurrences(of: "\u{3164}", with: "")
             if title.replacingOccurrences(of: "\u{fe0e}", with: "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -1441,8 +1443,11 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
 
             titleStringText = title
-            titleAttributes = MultiScaleTextState.Attributes(font: Font.medium(28.0), color: .white)
-            smallTitleAttributes = MultiScaleTextState.Attributes(font: Font.medium(28.0), color: .white, shadowColor: titleShadowColor)
+            // Telepath
+            let telepathTitleFont = telepathTitleIsFallbackName ? telepathFallbackNameFont(Font.medium(28.0)) : Font.medium(28.0)
+            let telepathTitleColor = telepathTitleIsFallbackName ? telepathFallbackNameColor(.white) : UIColor.white
+            titleAttributes = MultiScaleTextState.Attributes(font: telepathTitleFont, color: telepathTitleColor)
+            smallTitleAttributes = MultiScaleTextState.Attributes(font: telepathTitleFont, color: telepathTitleColor, shadowColor: titleShadowColor)
             
             if self.isSettings, case let .user(user) = peer {
                 // Telepath: the settings header is a plain line with nowhere to put a spoiler, so a phone or username
