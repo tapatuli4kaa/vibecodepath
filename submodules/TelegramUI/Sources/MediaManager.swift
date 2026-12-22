@@ -630,6 +630,13 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                                 
                                 let voiceMediaPlayer = SharedMediaPlayer(context: context, mediaManager: strongSelf, inForeground: strongSelf.inForeground, engine: context.engine, audioSession: strongSelf.audioSession, overlayMediaManager: strongSelf.overlayMediaManager, playlist: playlist, initialOrder: .reversed, initialLooping: .none, initialPlaybackRate: settings.voicePlaybackRate, playerIndex: nextPlayerIndex, controlPlaybackWithProximity: controlPlaybackWithProximity, type: type, continueInstantVideoLoopAfterFinish: continueInstantVideoLoopAfterFinish)
                                 strongSelf.voiceMediaPlayer = voiceMediaPlayer
+                                // Telepath: a message heard to its end starts over next time. The place kept last is up to
+                                // two seconds before the end, as playback states are stored that far apart.
+                                voiceMediaPlayer.telepathItemPlayedToEnd = { item in
+                                    if TelepathFlags.rememberVoicePlayback, let item = item as? MessageMediaPlaylistItem {
+                                        let _ = updateMediaPlaybackStoredStateInteractively(engine: context.engine, messageId: item.message.id, state: nil).startStandalone()
+                                    }
+                                }
                                 voiceMediaPlayer.playedToEnd = { [weak voiceMediaPlayer] in
                                     if let strongSelf = self, let voiceMediaPlayer = voiceMediaPlayer, voiceMediaPlayer === strongSelf.voiceMediaPlayer {
                                         voiceMediaPlayer.stop()

@@ -220,6 +220,8 @@ public struct ProfileSnapshot: Equatable {
     /// Telepath: the emoji status is a collectible gift's, drawn with the gift's particles around it as today's header
     /// draws it (`PeerInfoHeaderNode`).
     public var telepathEmojiStatusIsCollectible: Bool = false
+    /// Telepath: `title` stands in for a name made only of invisible characters, and is drawn in italic and paler.
+    public var telepathTitleIsFallbackName: Bool = false
     /// Telepath: the user's badges (`TelepathBadgeStore`), as custom emoji file ids, at most three a side: before the name
     /// (left of the verifier's icon) and after it (after the credibility mark). Empty until the badges are loaded.
     public var telepathLeftBadgeFileIds: [Int64] = []

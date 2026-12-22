@@ -5618,7 +5618,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             guard let self else {
                                 return
                             }
-                            let _ = self.context.engine.peers.addNoPaidMessagesException(scopePeerId: peer.id, peerId: removePaidMessageFeeData.peer.id, refundCharged: refund).start()
+                            self.telepathRemoveMessageFee(scopePeerId: peer.id, peerId: removePaidMessageFeeData.peer.id, refund: refund)
                         }
                     )
                     self.present(controller, in: .window(.root))
@@ -5641,7 +5641,7 @@ public final class ChatControllerImpl: TelegramBaseController, ChatController, G
                             guard let self else {
                                 return
                             }
-                            let _ = self.context.engine.peers.addNoPaidMessagesException(scopePeerId: self.context.account.peerId, peerId: peer.id, refundCharged: refund).start()
+                            self.telepathRemoveMessageFee(scopePeerId: self.context.account.peerId, peerId: peer.id, refund: refund)
                         }
                     )
                     self.present(controller, in: .window(.root))

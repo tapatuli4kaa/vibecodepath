@@ -412,8 +412,13 @@ final class ProfileHeaderView: UIView {
         }
     }
 
-    static func nameAttributes(color: UIColor) -> [NSAttributedString.Key: Any] {
-        return [.font: Font.semibold(28.0), .foregroundColor: color]
+    static func nameAttributes(color: UIColor, telepathIsFallback: Bool) -> [NSAttributedString.Key: Any] {
+        return [.font: telepathNameFont(28.0, isFallback: telepathIsFallback), .foregroundColor: color]
+    }
+
+    /// Telepath: a stand-in for an invisible name stands out.
+    static func telepathNameFont(_ size: CGFloat, isFallback: Bool) -> UIFont {
+        return isFallback ? telepathFallbackNameFont(Font.semibold(size)) : Font.semibold(size)
     }
 
     static func statusAttributes(color: UIColor, fontSize: CGFloat = 17.0) -> [NSAttributedString.Key: Any] {
@@ -439,7 +444,7 @@ final class ProfileHeaderView: UIView {
 
     /// The name's lines for `maxWidth`, for the layout's line count.
     static func nameLines(snapshot: ProfileSnapshot, maxWidth: CGFloat) -> ProfileNameLines {
-        let attributes = ProfileHeaderView.nameAttributes(color: .white)
+        let attributes = ProfileHeaderView.nameAttributes(color: .white, telepathIsFallback: snapshot.telepathTitleIsFallbackName)
         let rooms = ProfileHeaderView.markRooms(snapshot)
         let badgeRoom = rooms.left + rooms.right
         return ProfileNameLines.make(title: snapshot.title, maxWidth: maxWidth, badgeRoom: badgeRoom, measure: { ProfileHeaderView.measure($0, attributes: attributes) })
@@ -451,6 +456,8 @@ final class ProfileHeaderView: UIView {
         // rest, so an animation never runs from a scrolled, stretched or shifted pose to the rest one. Content (the
         // level's colours over the photo) takes the caller's transition.
         let contentTransition = transition
+        // Telepath: a stand-in for an invisible name stands out.
+        let telepathNameColor = snapshot.telepathTitleIsFallbackName ? telepathFallbackNameColor(colors.name) : colors.name
         let transition = self.isAtRest ? transition : .immediate
         // An animated theme update (a coloured profile's look switch as its tabs pin) runs every colour as a property,
         // with no cross-fade and no snapshot (the user, 2026-11-14): the text's multiply colour (`ProfileTintText`), the
@@ -587,7 +594,7 @@ final class ProfileHeaderView: UIView {
         var lineFrames: [CGRect] = []
         for (index, line) in nameLines.lines.enumerated() {
             let label = self.nameLabels[index]
-            label.update(text: NSAttributedString(string: line.text, attributes: ProfileHeaderView.nameAttributes(color: colors.name)), color: colors.name, transition: colorTransition)
+            label.update(text: NSAttributedString(string: line.text, attributes: ProfileHeaderView.nameAttributes(color: telepathNameColor, telepathIsFallback: snapshot.telepathTitleIsFallbackName)), color: telepathNameColor, transition: colorTransition)
             let isLast = index == lineCount - 1
             let leftRoom = index == 0 ? rooms.left : 0.0
             let rightRoom = isLast ? rooms.right : 0.0
@@ -649,8 +656,8 @@ final class ProfileHeaderView: UIView {
 
         // The title line: the whole title at the chat pill's 17 pt, clipped to the bar's room with the name's dissolve.
         // Hidden at rest; the per-scroll pass crossfades it in when the block cannot scale into the title.
-        self.titleLineLabel.update(text: NSAttributedString(string: snapshot.title, attributes: [.font: Font.semibold(ProfileCollapseMetrics.titleNameFontSize), .foregroundColor: colors.name]), color: colors.name, transition: colorTransition)
-        let titleLineWidth = ProfileHeaderView.measure(snapshot.title, attributes: [.font: Font.semibold(ProfileCollapseMetrics.titleNameFontSize)])
+        self.titleLineLabel.update(text: NSAttributedString(string: snapshot.title, attributes: [.font: ProfileHeaderView.telepathNameFont(ProfileCollapseMetrics.titleNameFontSize, isFallback: snapshot.telepathTitleIsFallbackName), .foregroundColor: telepathNameColor]), color: telepathNameColor, transition: colorTransition)
+        let titleLineWidth = ProfileHeaderView.measure(snapshot.title, attributes: [.font: ProfileHeaderView.telepathNameFont(ProfileCollapseMetrics.titleNameFontSize, isFallback: snapshot.telepathTitleIsFallbackName)])
         let titleLineSize = CGSize(width: min(titleLineWidth, titleMaxWidth), height: 22.0)
         if titleLineWidth > titleMaxWidth {
             self.titleLineMask.frame = CGRect(origin: CGPoint(), size: titleLineSize)
@@ -1418,7 +1425,7 @@ final class ProfileHeaderView: UIView {
 
     /// The name's one-line width at `fontSize` (28 at rest, 17 as the bar's title), for the per-scroll scale.
     static func titleWidth(_ snapshot: ProfileSnapshot, fontSize: CGFloat) -> CGFloat {
-        return ProfileHeaderView.measure(snapshot.title, attributes: [.font: Font.semibold(fontSize)])
+        return ProfileHeaderView.measure(snapshot.title, attributes: [.font: ProfileHeaderView.telepathNameFont(fontSize, isFallback: snapshot.telepathTitleIsFallbackName)])
     }
 }
 

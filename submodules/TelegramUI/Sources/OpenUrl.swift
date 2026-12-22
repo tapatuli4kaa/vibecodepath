@@ -388,6 +388,12 @@ private func openCheckedExternalUrl(context: AccountContext, urlContext: OpenURL
         telepathOpenSettingsDeepLink(context: context, link: link, navigationController: navigationController)
         return
     }
+    // Telepath: tp://profile links open the settings profiles page, which shows what the profile would change.
+    if let code = TelepathProfileSharing.parseLink(url) {
+        dismissInput()
+        telepathOpenSharedProfile(context: context, code: code, navigationController: navigationController)
+        return
+    }
     if forceExternal || url.lowercased().hasPrefix("tel:") || url.lowercased().hasPrefix("calshow:") {
         if url.lowercased().hasPrefix("tel:+888") {
             context.sharedContext.presentGlobalController(textAlertController(context: context, title: nil, text: presentationData.strings.Conversation_CantPhoneCallAnonymousNumberError, actions: [

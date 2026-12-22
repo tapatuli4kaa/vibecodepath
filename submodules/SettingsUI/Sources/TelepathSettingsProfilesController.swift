@@ -4,172 +4,55 @@ import Display
 import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
-import TelegramUIPreferences
 import ItemListUI
 import PresentationDataUtils
 import AccountContext
+import ContextUI
 import PromptUI
-import LegacyMediaPickerUI
+import OverlayStatusController
+import AppBundle
 
-// Telepath: Settings ▸ telepath ▸ Settings ▸ Settings Profiles, much simplified.
-//
-// Every telepath option lives in the app's user defaults under a key starting with "telepath." (`TelepathFlags`,
-// `TelepathSettings`). A profile is a name and a snapshot of those values; applying one writes the snapshot back,
-// removes the options it does not have (so they read as their defaults) and makes both stores drop their caches.
-// Profiles are kept in user defaults under a key outside the "telepath." prefix, so they never snapshot themselves,
-// and travel as `.telepath-profile` JSON files.
+// Telepath: Settings ▸ telepath ▸ Settings ▸ Settings Profiles. a profile is a name and a snapshot of telepath's options
+// (`TelepathProfileOptions.swift`). a tap on one opens its menu: apply, save the current settings into it, rename,
+// share by link, revoke the link, delete. the row says how far the profile is from the settings as they are now.
 
-private let telepathProfilesStoreKey = "telepathProfiles.v1"
-private let telepathProfileFormat = "telepath-profile"
-private let telepathProfileMaximumNameLength = 64
+private enum TelepathProfilesTag: ItemListItemTag, Equatable {
+    case profile(String)
 
-private enum TelepathProfileValue: Codable, Equatable {
-    case bool(Bool)
-    case int(Int64)
-    case string(String)
-
-    init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if let value = try? container.decode(Bool.self) {
-            self = .bool(value)
-        } else if let value = try? container.decode(Int64.self) {
-            self = .int(value)
-        } else {
-            self = .string(try container.decode(String.self))
+    func isEqual(to other: ItemListItemTag) -> Bool {
+        if let other = other as? TelepathProfilesTag {
+            return self == other
         }
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch self {
-        case let .bool(value):
-            try container.encode(value)
-        case let .int(value):
-            try container.encode(value)
-        case let .string(value):
-            try container.encode(value)
-        }
+        return false
     }
 }
-
-private struct TelepathSettingsProfile: Codable, Equatable {
-    var id: String
-    var name: String
-    var values: [String: TelepathProfileValue]
-}
-
-/// The contents of a `.telepath-profile` file.
-private struct TelepathSettingsProfileFile: Codable {
-    var format: String
-    var version: Int
-    var name: String
-    var values: [String: TelepathProfileValue]
-}
-
-/// An option a profile carries: every telepath key but the per-account "last folder" bookkeeping.
-private func telepathProfileIsOptionKey(_ key: String) -> Bool {
-    return key.hasPrefix("telepath.") && !key.hasPrefix("telepath.flags.lastFolderId.")
-}
-
-private func telepathProfileValue(_ value: Any) -> TelepathProfileValue? {
-    if let value = value as? String {
-        return .string(value)
-    }
-    if let number = value as? NSNumber {
-        if CFGetTypeID(number) == CFBooleanGetTypeID() {
-            return .bool(number.boolValue)
-        }
-        return .int(number.int64Value)
-    }
-    return nil
-}
-
-private func telepathCurrentProfileValues() -> [String: TelepathProfileValue] {
-    var result: [String: TelepathProfileValue] = [:]
-    for (key, value) in UserDefaults.standard.dictionaryRepresentation() where telepathProfileIsOptionKey(key) {
-        if let value = telepathProfileValue(value) {
-            result[key] = value
-        }
-    }
-    return result
-}
-
-private func telepathApplyProfileValues(_ values: [String: TelepathProfileValue]) {
-    let defaults = UserDefaults.standard
-    for key in telepathCurrentProfileValues().keys where values[key] == nil {
-        defaults.removeObject(forKey: key)
-    }
-    for (key, value) in values where telepathProfileIsOptionKey(key) {
-        switch value {
-        case let .bool(value):
-            defaults.set(value, forKey: key)
-        case let .int(value):
-            defaults.set(NSNumber(value: value), forKey: key)
-        case let .string(value):
-            defaults.set(value, forKey: key)
-        }
-    }
-    TelepathSettings.reloadFromDefaults()
-    TelepathFlags.reloadFromDefaults()
-}
-
-private func telepathLoadProfiles() -> [TelepathSettingsProfile] {
-    guard let data = UserDefaults.standard.data(forKey: telepathProfilesStoreKey), let profiles = try? JSONDecoder().decode([TelepathSettingsProfile].self, from: data) else {
-        return []
-    }
-    return profiles
-}
-
-private func telepathSaveProfiles(_ profiles: [TelepathSettingsProfile]) {
-    if let data = try? JSONEncoder().encode(profiles) {
-        UserDefaults.standard.set(data, forKey: telepathProfilesStoreKey)
-    }
-}
-
-private func telepathProfileFileName(_ name: String) -> String {
-    let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: " -_"))
-    let sanitized = String(name.unicodeScalars.filter { allowed.contains($0) }).trimmingCharacters(in: .whitespaces)
-    return (sanitized.isEmpty ? "telepath" : sanitized) + ".telepath-profile"
-}
-
-private func telepathProfilesTopPresenter(_ controller: ViewController?) -> UIViewController? {
-    guard var top = controller?.view.window?.rootViewController else {
-        return nil
-    }
-    while let presented = top.presentedViewController {
-        top = presented
-    }
-    return top
-}
-
-// MARK: - List
 
 private final class TelepathProfilesArguments {
     let openProfile: (String) -> Void
     let saveCurrent: () -> Void
-    let importFile: () -> Void
+    let openImport: () -> Void
 
-    init(openProfile: @escaping (String) -> Void, saveCurrent: @escaping () -> Void, importFile: @escaping () -> Void) {
+    init(openProfile: @escaping (String) -> Void, saveCurrent: @escaping () -> Void, openImport: @escaping () -> Void) {
         self.openProfile = openProfile
         self.saveCurrent = saveCurrent
-        self.importFile = importFile
+        self.openImport = openImport
     }
 }
 
 private enum TelepathProfilesEntry: ItemListNodeEntry {
     case header(String)
     case empty(String)
-    case profile(index: Int, id: String, name: String, label: String)
+    case profile(index: Int, id: String, name: String, label: String, isApplied: Bool)
+    case info(String)
     case actionsHeader(String)
     case saveCurrent(String)
-    case importFile(String)
-    case info(String)
+    case importFromLink(String)
 
     var section: ItemListSectionId {
         switch self {
-        case .header, .empty, .profile:
+        case .header, .empty, .profile, .info:
             return 0
-        case .actionsHeader, .saveCurrent, .importFile, .info:
+        case .actionsHeader, .saveCurrent, .importFromLink:
             return 1
         }
     }
@@ -180,15 +63,15 @@ private enum TelepathProfilesEntry: ItemListNodeEntry {
             return 0
         case .empty:
             return 1
-        case let .profile(index, _, _, _):
+        case let .profile(index, _, _, _, _):
             return 100 + Int32(clamping: index)
-        case .actionsHeader:
-            return 100000
-        case .saveCurrent:
-            return 100001
-        case .importFile:
-            return 100002
         case .info:
+            return 100000
+        case .actionsHeader:
+            return 100001
+        case .saveCurrent:
+            return 100002
+        case .importFromLink:
             return 100003
         }
     }
@@ -204,29 +87,74 @@ private enum TelepathProfilesEntry: ItemListNodeEntry {
             return ItemListSectionHeaderItem(presentationData: presentationData, text: text, sectionId: self.section)
         case let .empty(text), let .info(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case let .profile(_, id, name, label):
-            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: name, label: label, sectionId: self.section, style: .blocks, action: {
+        case let .profile(_, id, name, label, isApplied):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: name, titleIcon: isApplied ? PresentationResourcesItemList.checkIconImage(presentationData.theme) : nil, label: label, labelStyle: .detailText, sectionId: self.section, style: .blocks, action: {
                 arguments.openProfile(id)
-            })
+            }, tag: TelepathProfilesTag.profile(id))
         case let .saveCurrent(title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, titleColor: .accent, label: "", sectionId: self.section, style: .blocks, disclosureStyle: .none, action: {
                 arguments.saveCurrent()
             })
-        case let .importFile(title):
-            return ItemListActionItem(presentationData: presentationData, systemStyle: .glass, title: title, kind: .generic, alignment: .natural, sectionId: self.section, style: .blocks, action: {
-                arguments.importFile()
+        case let .importFromLink(title):
+            return ItemListDisclosureItem(presentationData: presentationData, systemStyle: .glass, title: title, titleColor: .accent, label: "", sectionId: self.section, style: .blocks, action: {
+                arguments.openImport()
             })
         }
     }
 }
 
-func telepathSettingsProfilesController(context: AccountContext) -> ViewController {
+func telepathProfileFailureText(_ failure: TelepathProfileSharing.Failure, strings: TelepathStrings) -> String {
+    switch failure {
+    case .notFound:
+        return strings.profilesNotFound
+    case .unavailable:
+        return strings.profilesUnavailable
+    }
+}
+
+/// fetches the profile published under `code` behind a loading overlay and hands over its name and the options this
+/// build knows; a failure is said in an alert.
+func telepathFetchSharedProfile(context: AccountContext, code: String, disposable: MetaDisposable, present: @escaping (ViewController) -> Void, completion: @escaping (TelepathPublishedProfile) -> Void) {
+    let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+    let telepathStrings = TelepathStrings(presentationData.strings)
+    let overlay = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: { [weak disposable] in
+        disposable?.set(nil)
+    }))
+    present(overlay)
+    let fail: (TelepathProfileSharing.Failure) -> Void = { failure in
+        present(textAlertController(context: context, title: nil, text: telepathProfileFailureText(failure, strings: telepathStrings), actions: [
+            TextAlertAction(type: .defaultAction, title: presentationData.strings.Common_OK, action: {})
+        ]))
+    }
+    disposable.set((TelepathProfileSharing.fetch(code: code)
+    |> deliverOnMainQueue).start(next: { [weak overlay] data in
+        overlay?.dismiss()
+        guard let profile = try? JSONDecoder().decode(TelepathPublishedProfile.self, from: data) else {
+            fail(.unavailable)
+            return
+        }
+        // nothing in a shared profile is taken on trust: only options this build knows, with values they may have.
+        completion(TelepathPublishedProfile(
+            name: telepathProfileName(profile.name) ?? telepathStrings.profilesDefaultName,
+            values: telepathSanitizedProfileValues(profile.values, options: telepathProfileOptions(telepathStrings))
+        ))
+    }, error: { [weak overlay] failure in
+        overlay?.dismiss()
+        fail(failure)
+    }))
+}
+
+/// the settings profiles page; with `importCode`, it opens the profile published under it once the page shows.
+func telepathSettingsProfilesController(context: AccountContext, importCode: String? = nil) -> ViewController {
     let version = ValuePromise<Int>(0, ignoreRepeated: false)
     let reload: () -> Void = {
         version.set(0)
     }
+    let requestDisposable = MetaDisposable()
     var presentControllerImpl: ((ViewController) -> Void)?
-    var presenterImpl: (() -> ViewController?)?
+    var pushControllerImpl: ((ViewController) -> Void)?
+    var popToProfilesImpl: (() -> Void)?
+    var presentMenuImpl: ((String, [ContextMenuItem]) -> Void)?
 
     let currentStrings: () -> (PresentationStrings, TelepathStrings) = {
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
@@ -239,179 +167,188 @@ func telepathSettingsProfilesController(context: AccountContext) -> ViewControll
         ]))
     }
 
-    let addProfile: (TelepathSettingsProfile) -> Void = { profile in
-        var profiles = telepathLoadProfiles()
-        profiles.append(profile)
-        telepathSaveProfiles(profiles)
+    let applyValues: ([String: TelepathProfileValue]) -> Void = { values in
+        telepathApplyProfileValues(values, options: telepathProfileOptions(currentStrings().1))
         reload()
+        // the lowercase interface is applied at launch only.
+        if TelepathFlags.lowercaseInterface != TelepathLowercase.isEnabled {
+            showAlert(currentStrings().1.profilesRestartNeeded)
+        }
     }
 
-    /// Asks for a name; an empty answer means `fallback`, or nothing when there is none.
-    let askName: (String?, String?, @escaping (String) -> Void) -> Void = { value, fallback, completion in
+    let renameProfile: (String, String) -> Void = { id, currentName in
         let (_, telepathStrings) = currentStrings()
-        presentControllerImpl?(promptController(context: context, text: telepathStrings.profilesNamePrompt, value: value, placeholder: fallback, characterLimit: telepathProfileMaximumNameLength, apply: { result in
-            guard let result else {
+        presentControllerImpl?(promptController(context: context, text: telepathStrings.profilesNamePrompt, value: currentName, placeholder: telepathStrings.profilesDefaultName, characterLimit: telepathProfileMaximumNameLength, apply: { result in
+            guard let result, let name = telepathProfileName(result), name != currentName else {
                 return
             }
-            var name = result.trimmingCharacters(in: .whitespacesAndNewlines)
-            if name.isEmpty, let fallback {
-                name = fallback
-            }
-            guard !name.isEmpty else {
-                return
-            }
-            completion(String(name.prefix(telepathProfileMaximumNameLength)))
+            TelepathProfileStore.update(id: id, { profile in
+                profile.name = name
+                // the published copy still has the old name.
+                profile.published = nil
+            })
+            reload()
         }))
     }
 
     let saveCurrent: () -> Void = {
         let (_, telepathStrings) = currentStrings()
-        askName(nil, telepathStrings.profilesDefaultName, { name in
-            addProfile(TelepathSettingsProfile(id: UUID().uuidString, name: name, values: telepathCurrentProfileValues()))
-        })
-    }
-
-    let applyProfile: (TelepathSettingsProfile) -> Void = { profile in
-        let (strings, telepathStrings) = currentStrings()
-        presentControllerImpl?(textAlertController(context: context, title: telepathStrings.profilesApplyTitle, text: telepathStrings.profilesApplyText(profile.name), actions: [
-            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {}),
-            TextAlertAction(type: .defaultAction, title: telepathStrings.profilesApply, action: {
-                telepathApplyProfileValues(profile.values)
-                reload()
-                // The lowercase interface is applied at launch only.
-                if TelepathFlags.lowercaseInterface != TelepathLowercase.isEnabled {
-                    showAlert(currentStrings().1.profilesApplied)
-                }
-            })
-        ]))
-    }
-
-    let renameProfile: (TelepathSettingsProfile) -> Void = { profile in
-        askName(profile.name, nil, { name in
-            var profiles = telepathLoadProfiles()
-            for index in profiles.indices where profiles[index].id == profile.id {
-                profiles[index].name = name
-            }
-            telepathSaveProfiles(profiles)
-            reload()
-        })
-    }
-
-    let deleteProfile: (TelepathSettingsProfile) -> Void = { profile in
-        let (strings, telepathStrings) = currentStrings()
-        presentControllerImpl?(textAlertController(context: context, title: telepathStrings.profilesDeleteTitle, text: telepathStrings.profilesDeleteText(profile.name), actions: [
-            TextAlertAction(type: .genericAction, title: strings.Common_Cancel, action: {}),
-            TextAlertAction(type: .destructiveAction, title: telepathStrings.profilesDeleteAction, action: {
-                var profiles = telepathLoadProfiles()
-                profiles.removeAll(where: { $0.id == profile.id })
-                telepathSaveProfiles(profiles)
-                reload()
-            })
-        ]))
-    }
-
-    let exportProfile: (TelepathSettingsProfile) -> Void = { profile in
-        let file = TelepathSettingsProfileFile(format: telepathProfileFormat, version: 1, name: profile.name, values: profile.values)
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(telepathProfileFileName(profile.name))
-        do {
-            try encoder.encode(file).write(to: url, options: .atomic)
-        } catch {
-            showAlert(currentStrings().1.profilesExportFailed)
+        let profile = TelepathSettingsProfile(
+            id: UUID().uuidString,
+            name: TelepathProfileStore.uniqueName(telepathStrings.profilesDefaultName),
+            values: telepathCurrentProfileValues(telepathProfileOptions(telepathStrings)),
+            published: nil
+        )
+        guard TelepathProfileStore.add(profile) else {
+            showAlert(telepathStrings.profilesLimitReached)
             return
         }
-        guard let presenter = telepathProfilesTopPresenter(presenterImpl?()) else {
-            try? FileManager.default.removeItem(at: url)
-            return
-        }
-        let activityController = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-        activityController.completionWithItemsHandler = { _, _, _, _ in
-            try? FileManager.default.removeItem(at: url)
-        }
-        if let popover = activityController.popoverPresentationController {
-            popover.sourceView = presenter.view
-            popover.sourceRect = CGRect(x: presenter.view.bounds.midX, y: presenter.view.bounds.maxY - 1.0, width: 1.0, height: 1.0)
-        }
-        presenter.present(activityController, animated: true)
+        reload()
+        // saved already; the name is asked for right away, since a list of "profile 2" and "profile 3" says nothing.
+        renameProfile(profile.id, profile.name)
     }
 
-    let importFile: () -> Void = {
-        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
-        let picker = legacyICloudFilePicker(theme: presentationData.theme, mode: .import, documentTypes: ["public.data", "public.item"], completion: { urls in
-            guard let url = urls.first else {
-                return
-            }
-            let telepathStrings = currentStrings().1
-            let accessing = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessing {
-                    url.stopAccessingSecurityScopedResource()
-                }
-            }
-            guard let data = try? Data(contentsOf: url), let file = try? JSONDecoder().decode(TelepathSettingsProfileFile.self, from: data), file.format == telepathProfileFormat else {
-                showAlert(telepathStrings.profilesImportFailed)
-                return
-            }
-            var name = String(file.name.trimmingCharacters(in: .whitespacesAndNewlines).prefix(telepathProfileMaximumNameLength))
-            if name.isEmpty {
-                name = telepathStrings.profilesDefaultName
-            }
-            let values = file.values.filter { telepathProfileIsOptionKey($0.key) }
-            addProfile(TelepathSettingsProfile(id: UUID().uuidString, name: name, values: values))
-            showAlert(telepathStrings.profilesImported(name))
-        })
-        presentControllerImpl?(picker)
+    let shareLink: (TelepathProfileSharing.Published) -> Void = { published in
+        presentControllerImpl?(context.sharedContext.makeShareScreen(context: context, params: ShareControllerParams(subject: .url(published.link))))
     }
 
-    let openProfile: (String) -> Void = { id in
-        guard let profile = telepathLoadProfiles().first(where: { $0.id == id }) else {
+    let shareProfile: (TelepathSettingsProfile) -> Void = { profile in
+        if let published = profile.published, published.isValid {
+            shareLink(published)
             return
         }
         let presentationData = context.sharedContext.currentPresentationData.with { $0 }
         let telepathStrings = TelepathStrings(presentationData.strings)
-        let actionSheet = ActionSheetController(presentationData: presentationData)
-        let dismissAction: () -> Void = { [weak actionSheet] in
-            actionSheet?.dismissAnimated()
+        let shared = TelepathPublishedProfile(name: profile.name, values: telepathSanitizedProfileValues(profile.values, options: telepathProfileOptions(telepathStrings)))
+        guard let body = try? JSONEncoder().encode(shared) else {
+            return
         }
-        actionSheet.setItemGroups([
-            ActionSheetItemGroup(items: [
-                ActionSheetTextItem(title: profile.name, parseMarkdown: false),
-                ActionSheetButtonItem(title: telepathStrings.profilesApply, color: .accent, action: {
-                    dismissAction()
-                    applyProfile(profile)
-                }),
-                ActionSheetButtonItem(title: telepathStrings.profilesRename, color: .accent, action: {
-                    dismissAction()
-                    renameProfile(profile)
-                }),
-                ActionSheetButtonItem(title: telepathStrings.profilesExport, color: .accent, action: {
-                    dismissAction()
-                    exportProfile(profile)
-                }),
-                ActionSheetButtonItem(title: telepathStrings.profilesDelete, color: .destructive, action: {
-                    dismissAction()
-                    deleteProfile(profile)
-                })
-            ]),
-            ActionSheetItemGroup(items: [
-                ActionSheetButtonItem(title: presentationData.strings.Common_Cancel, color: .accent, font: .bold, action: {
-                    dismissAction()
-                })
-            ])
-        ])
-        presentControllerImpl?(actionSheet)
+        let overlay = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: {
+            requestDisposable.set(nil)
+        }))
+        presentControllerImpl?(overlay)
+        requestDisposable.set((TelepathProfileSharing.publish(body: body)
+        |> deliverOnMainQueue).start(next: { [weak overlay] published in
+            overlay?.dismiss()
+            TelepathProfileStore.update(id: profile.id, { stored in
+                // only while it still says what was published.
+                if stored.name == profile.name && stored.values == profile.values {
+                    stored.published = published
+                }
+            })
+            reload()
+            shareLink(published)
+        }, error: { [weak overlay] failure in
+            overlay?.dismiss()
+            showAlert(telepathProfileFailureText(failure, strings: telepathStrings))
+        }))
     }
 
-    let arguments = TelepathProfilesArguments(openProfile: openProfile, saveCurrent: saveCurrent, importFile: importFile)
+    let revokeLink: (TelepathSettingsProfile, TelepathProfileSharing.Published) -> Void = { profile, published in
+        let presentationData = context.sharedContext.currentPresentationData.with { $0 }
+        let telepathStrings = TelepathStrings(presentationData.strings)
+        let overlay = OverlayStatusController(theme: presentationData.theme, type: .loading(cancelled: nil))
+        presentControllerImpl?(overlay)
+        let finish: () -> Void = {
+            TelepathProfileStore.update(id: profile.id, { stored in
+                if stored.published == published {
+                    stored.published = nil
+                }
+            })
+            reload()
+            showAlert(telepathStrings.profilesLinkRevoked)
+        }
+        requestDisposable.set((TelepathProfileSharing.revoke(published)
+        |> deliverOnMainQueue).start(next: { [weak overlay] _ in
+            overlay?.dismiss()
+            finish()
+        }, error: { [weak overlay] failure in
+            overlay?.dismiss()
+            switch failure {
+            case .notFound:
+                // already gone.
+                finish()
+            case .unavailable:
+                showAlert(telepathProfileFailureText(failure, strings: telepathStrings))
+            }
+        }))
+    }
 
-    // Applying a profile can change the menu language, so the page follows the options too.
+    let openPreview: (TelepathPublishedProfile) -> Void = { shared in
+        pushControllerImpl?(telepathProfilePreviewController(context: context, profile: shared, apply: {
+            let (_, telepathStrings) = currentStrings()
+            let isSaved = TelepathProfileStore.load().contains(where: { $0.name == shared.name && $0.values == shared.values })
+            let hasRoom = isSaved || TelepathProfileStore.add(TelepathSettingsProfile(id: UUID().uuidString, name: TelepathProfileStore.uniqueName(shared.name), values: shared.values, published: nil))
+            popToProfilesImpl?()
+            applyValues(shared.values)
+            if !hasRoom {
+                showAlert(telepathStrings.profilesLimitReached)
+            }
+        }))
+    }
+
+    let openProfile: (String) -> Void = { id in
+        guard let profile = TelepathProfileStore.load().first(where: { $0.id == id }) else {
+            return
+        }
+        let (_, telepathStrings) = currentStrings()
+        let options = telepathProfileOptions(telepathStrings)
+        let hasChanges = !telepathProfileChanges(from: telepathCurrentProfileValues(options), to: profile.values, options: options).isEmpty
+
+        var items: [ContextMenuItem] = []
+        let add: (String, String, Bool, @escaping () -> Void) -> Void = { title, icon, isDestructive, action in
+            items.append(.action(ContextMenuActionItem(text: title, textColor: isDestructive ? .destructive : .primary, icon: { theme in
+                return generateTintedImage(image: UIImage(bundleImageName: icon), color: isDestructive ? theme.contextMenu.destructiveColor : theme.contextMenu.primaryColor)
+            }, action: { _, f in
+                f(.dismissWithoutContent)
+                // what the action shows waits for the menu to go.
+                Queue.mainQueue().after(0.2, action)
+            })))
+        }
+        if hasChanges {
+            add(telepathStrings.profilesApply, "Chat/Context Menu/Check", false, {
+                applyValues(profile.values)
+            })
+            add(telepathStrings.profilesSaveCurrent, "Chat/Context Menu/Download", false, {
+                let values = telepathCurrentProfileValues(telepathProfileOptions(currentStrings().1))
+                TelepathProfileStore.update(id: id, { stored in
+                    stored.values = values
+                    stored.published = nil
+                })
+                reload()
+            })
+        }
+        add(telepathStrings.profilesEdit, "Chat/Context Menu/Pencil", false, {
+            renameProfile(id, profile.name)
+        })
+        add(telepathStrings.profilesShare, "Chat/Context Menu/Share", false, {
+            shareProfile(profile)
+        })
+        if let published = profile.published, published.isValid {
+            add(telepathStrings.profilesRevoke, "Chat/Context Menu/Unlink", true, {
+                revokeLink(profile, published)
+            })
+        }
+        add(telepathStrings.profilesDelete, "Chat/Context Menu/Delete", true, {
+            TelepathProfileStore.remove(id: id)
+            reload()
+        })
+        presentMenuImpl?(id, items)
+    }
+
+    let arguments = TelepathProfilesArguments(openProfile: openProfile, saveCurrent: saveCurrent, openImport: {
+        pushControllerImpl?(telepathProfileImportController(context: context, openPreview: openPreview))
+    })
+
+    // the rows compare the profiles with the settings, and applying one can change the menu language.
     let flagsUpdated: Signal<Void, NoError> = .single(Void()) |> then(TelepathFlags.updated)
 
     let signal = combineLatest(queue: .mainQueue(), context.sharedContext.presentationData, version.get(), flagsUpdated)
     |> map { presentationData, _, _ -> (ItemListControllerState, (ItemListNodeState, TelepathProfilesArguments)) in
         let strings = TelepathStrings(presentationData.strings)
-        let profiles = telepathLoadProfiles()
+        let options = telepathProfileOptions(strings)
+        let current = telepathCurrentProfileValues(options)
+        let profiles = TelepathProfileStore.load()
 
         var entries: [TelepathProfilesEntry] = []
         entries.append(.header(strings.profilesSavedHeader))
@@ -419,24 +356,49 @@ func telepathSettingsProfilesController(context: AccountContext) -> ViewControll
             entries.append(.empty(strings.profilesEmpty))
         }
         for (index, profile) in profiles.enumerated() {
-            entries.append(.profile(index: index, id: profile.id, name: profile.name, label: strings.profilesOptionsCount(profile.values.count)))
+            let changeCount = telepathProfileChanges(from: current, to: profile.values, options: options).count
+            entries.append(.profile(index: index, id: profile.id, name: profile.name, label: changeCount == 0 ? strings.profilesApplied : strings.profilesChanges(changeCount), isApplied: changeCount == 0))
         }
+        entries.append(.info(strings.profilesInfo))
         entries.append(.actionsHeader(strings.profilesActionsHeader))
         entries.append(.saveCurrent(strings.profilesSaveCurrent))
-        entries.append(.importFile(strings.profilesImport))
-        entries.append(.info(strings.profilesInfo))
+        entries.append(.importFromLink(strings.profilesImport))
 
         let controllerState = ItemListControllerState(presentationData: ItemListPresentationData(presentationData), title: .text(strings.settingsProfiles), leftNavigationButton: nil, rightNavigationButton: nil, backNavigationButton: ItemListBackButton(title: presentationData.strings.Common_Back))
-        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: false)
+        let listState = ItemListNodeState(presentationData: ItemListPresentationData(presentationData), entries: entries, style: .blocks, animateChanges: true)
         return (controllerState, (listState, arguments))
+    }
+    |> afterDisposed {
+        requestDisposable.dispose()
     }
 
     let controller = ItemListController(context: context, state: signal)
     presentControllerImpl = { [weak controller] c in
         controller?.present(c, in: .window(.root))
     }
-    presenterImpl = { [weak controller] in
-        return controller
+    pushControllerImpl = { [weak controller] c in
+        (controller?.navigationController as? NavigationController)?.pushViewController(c)
+    }
+    popToProfilesImpl = { [weak controller] in
+        if let controller, let navigationController = controller.navigationController as? NavigationController {
+            let _ = navigationController.popToViewController(controller, animated: true)
+        }
+    }
+    presentMenuImpl = { [weak controller] id, items in
+        guard let controller, let node = controller.itemNode(forTag: TelepathProfilesTag.profile(id)) as? ItemListDisclosureItemNode else {
+            return
+        }
+        telepathPresentRowMenu(context: context, controller: controller, sourceNode: node, sourceView: node.view, items: items)
+    }
+    if let importCode {
+        // fetched once the page is on screen, so that a failure is said over it.
+        controller.didAppear = { firstTime in
+            if firstTime {
+                telepathFetchSharedProfile(context: context, code: importCode, disposable: requestDisposable, present: { c in
+                    presentControllerImpl?(c)
+                }, completion: openPreview)
+            }
+        }
     }
     return controller
 }

@@ -4,36 +4,54 @@ import Foundation
 extension TelepathStrings {
     // MARK: - Settings profiles
 
-    public var profilesSavedHeader: String { return self.text("SAVED PROFILES", "СОХРАНЁННЫЕ ПРОФИЛИ") }
-    public var profilesEmpty: String { return self.text("No profiles yet. Save the current settings to create the first one.", "Профилей пока нет. Сохраните текущие настройки, чтобы создать первый.") }
+    public var profilesSavedHeader: String { return self.text("PROFILES", "ПРОФИЛИ") }
+    public var profilesEmpty: String { return self.text("No profiles yet. Save your current settings to create one.", "Профилей пока нет. Сохраните текущие настройки, чтобы создать первый.") }
+    public var profilesInfo: String { return self.text("A profile keeps telepath's settings under a name. Tap one to apply, update or share it. The Calls tab, Telegram's own settings and anything tied to one account are not part of a profile.", "Профиль хранит настройки telepath под именем. Нажмите на профиль, чтобы применить его, обновить или поделиться им. Вкладка звонков, настройки самого Telegram и всё, что привязано к одному аккаунту, в профиль не входят.") }
     public var profilesActionsHeader: String { return self.text("ACTIONS", "ДЕЙСТВИЯ") }
-    public var profilesSaveCurrent: String { return self.text("Save Current as…", "Сохранить текущие как…") }
-    public var profilesImport: String { return self.text("Import from Files", "Импорт из «Файлов»") }
-    public var profilesInfo: String { return self.text("A profile stores telepath's options under a name. Tap a profile to apply it. Some options, such as the lowercase interface, take effect after the app restarts. The Calls tab is not part of a profile.", "Профиль хранит параметры telepath под именем. Нажмите на профиль, чтобы применить его. Некоторые параметры, например интерфейс строчными буквами, вступают в силу после перезапуска приложения. Вкладка звонков в профиль не входит.") }
+    public var profilesSaveCurrent: String { return self.text("Save Current Settings", "Сохранить текущие настройки") }
+    public var profilesImport: String { return self.text("Import from Link", "Импорт по ссылке") }
     public var profilesNamePrompt: String { return self.text("Profile Name", "Название профиля") }
-    public var profilesDefaultName: String { return self.text("My Profile", "Мой профиль") }
+    public var profilesDefaultName: String { return self.text("Profile", "Профиль") }
+    public var profilesApplied: String { return self.text("Applied", "Применён") }
+    public func profilesChanges(_ count: Int) -> String {
+        return self.text("\(count) \(count == 1 ? "change" : "changes")", "\(count) \(self.russianPlural(count, "изменение", "изменения", "изменений"))")
+    }
     public var profilesApply: String { return self.text("Apply", "Применить") }
-    public var profilesApplyTitle: String { return self.text("Apply Profile?", "Применить профиль?") }
-    public func profilesApplyText(_ name: String) -> String {
-        return self.text("telepath's options will be replaced with the ones saved in “\(name)”. Some options, such as the lowercase interface, take effect after the app restarts.", "Параметры telepath будут заменены сохранёнными в «\(name)». Некоторые параметры, например интерфейс строчными буквами, вступают в силу после перезапуска приложения.")
+    public var profilesEdit: String { return self.text("Edit", "Изменить") }
+    public var profilesShare: String { return self.text("Share", "Поделиться") }
+    public var profilesRevoke: String { return self.text("Revoke Link", "Отозвать ссылку") }
+    public var profilesDelete: String { return self.text("Delete", "Удалить") }
+    public var profilesLimitReached: String { return self.text("You have reached the maximum number of profiles.", "Достигнуто максимальное число профилей.") }
+    public var profilesRestartNeeded: String { return self.text("Profile applied. Restart the app for the lowercase interface to change.", "Профиль применён. Чтобы изменился интерфейс строчными буквами, перезапустите приложение.") }
+    public var profilesLinkRevoked: String { return self.text("The link no longer works.", "Ссылка больше не работает.") }
+    public var profilesNotFound: String { return self.text("This profile was not found. Its link may have expired or been revoked.", "Профиль не найден. Возможно, срок действия ссылки истёк или её отозвали.") }
+    public var profilesUnavailable: String { return self.text("Could not reach the telepath server. Please try again later.", "Не удалось связаться с сервером telepath. Попробуйте позже.") }
+
+    // MARK: - Importing a profile
+
+    public var profilesImportPlaceholder: String { return self.text("Link or code", "Ссылка или код") }
+    public var profilesImportInfo: String { return self.text("Paste a telepath profile link or its code. You will see what it changes before anything is applied.", "Вставьте ссылку на профиль telepath или его код. Перед применением будет показано, что изменится.") }
+    public var profilesImportContinue: String { return self.text("Continue", "Продолжить") }
+    public var profilesImportInvalid: String { return self.text("This is not a telepath profile link.", "Это не ссылка на профиль telepath.") }
+    public func profilesPreviewInfo(_ count: Int) -> String {
+        if count == 0 {
+            return self.text("This profile is the same as your current settings.", "Этот профиль совпадает с вашими текущими настройками.")
+        }
+        return self.text("Applying this profile makes \(self.profilesChanges(count)). It is also saved to your profiles.", "Применение этого профиля внесёт \(self.profilesChanges(count)). Он также сохранится в ваших профилях.")
     }
-    public var profilesApplied: String { return self.text("Profile applied. Restart the app for the lowercase interface to change.", "Профиль применён. Чтобы изменился интерфейс строчными буквами, перезапустите приложение.") }
-    public var profilesRename: String { return self.text("Rename", "Переименовать") }
-    public var profilesExport: String { return self.text("Export as File", "Экспортировать в файл") }
-    public var profilesDelete: String { return self.text("Delete Profile", "Удалить профиль") }
-    public var profilesDeleteTitle: String { return self.text("Delete Profile?", "Удалить профиль?") }
-    public func profilesDeleteText(_ name: String) -> String {
-        return self.text("“\(name)” will be removed from this device.", "«\(name)» будет удалён с этого устройства.")
-    }
-    public var profilesDeleteAction: String { return self.text("Delete", "Удалить") }
-    public func profilesOptionsCount(_ count: Int) -> String {
-        return self.text("Options: \(count)", "Параметров: \(count)")
-    }
-    public var profilesImportFailed: String { return self.text("This file is not a telepath profile.", "Этот файл не является профилем telepath.") }
-    public func profilesImported(_ name: String) -> String {
-        return self.text("Profile “\(name)” imported. Tap it to apply.", "Профиль «\(name)» импортирован. Нажмите на него, чтобы применить.")
-    }
-    public var profilesExportFailed: String { return self.text("Could not create the file.", "Не удалось создать файл.") }
+    public var profilesPreviewSave: String { return self.text("Save Profile", "Сохранить профиль") }
+    public var profilesValueOn: String { return self.text("on", "вкл.") }
+    public var profilesValueOff: String { return self.text("off", "выкл.") }
+    public var profilesValueChanged: String { return self.text("will change", "изменится") }
+
+    // MARK: - Options as a profile names them
+
+    public var profilesInMyProfile: String { return self.text("my profile", "мой профиль") }
+    public var profilesInOtherProfiles: String { return self.text("other profiles", "чужие профили") }
+    public var profilesContextMenuActions: String { return self.text("Actions under the telepath Button", "Действия под кнопкой telepath") }
+    public var profilesContextMenuOrder: String { return self.text("Order of Actions", "Порядок действий") }
+    public var profilesQuickReactions: String { return self.text("Quick Reactions", "Быстрые реакции") }
+    public var profilesKeyboard: String { return self.text("Keyboard", "Клавиатура") }
 
     // MARK: - Crash logs
 

@@ -1271,6 +1271,13 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         } else if let peerId = self.chatPresentationInterfaceState.chatLocation.peerId, peerId.namespace != Namespaces.Peer.SecretChat {
             self.textInputPanelNode?.isAIEnabled = true
         }
+        // Telepath: a text longer than a message goes out as a file.
+        self.textInputPanelNode?.telepathSendAsFile = { [weak self] in
+            self?.controller?.telepathSendInputTextAsFile()
+        }
+        self.textInputPanelNode?.telepathCanSendAsFile = { [weak self] in
+            return self?.controller?.telepathCanSendFiles ?? false
+        }
         self.textInputPanelNode?.textInputAccessoryPanel = textInputAccessoryPanel
         self.textInputPanelNode?.textInputContextPanel = textInputContextPanel
         self.textInputPanelNode?.storedInputLanguage = chatPresentationInterfaceState.interfaceState.inputLanguage

@@ -168,7 +168,9 @@ public func legacyICloudFilePicker(theme: PresentationTheme, mode: LegacyICloudF
         // dropping them would silently make those files unselectable, and dropping all of them would
         // silently widen the picker to every file.
         let contentTypes = documentTypes.map { UTType($0) ?? UTType(importedAs: $0) }
-        controller = DocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: mode.asCopy)
+        // Telepath: always a copy. Opening in place needs a sandbox extension that ios does not give an app whose
+        // signature was replaced by sideloading, so a picked file could not be read and nothing was attached.
+        controller = DocumentPickerViewController(forOpeningContentTypes: contentTypes, asCopy: true)
     }
     controller.forceDarkTheme = forceDarkTheme || theme.overallDarkAppearance
     controller.didDisappear = { [weak legacyController] in

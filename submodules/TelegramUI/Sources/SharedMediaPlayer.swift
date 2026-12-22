@@ -182,6 +182,8 @@ final class SharedMediaPlayer {
     private let markItemAsPlayedDisposable = MetaDisposable()
     
     var playedToEnd: (() -> Void)?
+    // Telepath: an item was played to its end, whether or not another one follows.
+    var telepathItemPlayedToEnd: ((SharedMediaPlaylistItem) -> Void)?
     var cancelled: (() -> Void)?
     
     private var inForegroundDisposable: Disposable?
@@ -261,9 +263,13 @@ final class SharedMediaPlayer {
                     }
                     if let playbackItem = strongSelf.playbackItem {
                         playbackItem.setForceAudioToSpeaker(strongSelf.forceAudioToSpeaker)
+                        let telepathEndedItem = state.item
                         playbackItem.setActionAtEnd({
                             Queue.mainQueue().async {
                                 if let strongSelf = self {
+                                    if let telepathEndedItem {
+                                        strongSelf.telepathItemPlayedToEnd?(telepathEndedItem)
+                                    }
                                     switch strongSelf.playlist.looping {
                                         case .item:
                                             strongSelf.playbackItem?.seek(0.0)

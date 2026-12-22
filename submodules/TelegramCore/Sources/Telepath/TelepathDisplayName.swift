@@ -72,31 +72,60 @@ public func telepathSanitizedDisplayName(_ string: String) -> String {
     return String(scalars).trimmingCharacters(in: .whitespacesAndNewlines)
 }
 
-/// For a user whose name was made only of invisible characters (so it sanitizes to empty): the phone number, then the
-/// @username, then a literal "invisible name", so such a peer never shows blank or as a deleted account. The number is
-/// raw "+digits", as this module cannot depend on PhoneNumberFormat.
-public func telepathInvisibleNameFallback(username: String?, phone: String?) -> String {
-    if let phone = phone, !phone.isEmpty {
-        return phone.hasPrefix("+") ? phone : "+\(phone)"
+/// "unknown name" where the interface's strings are not at hand (`TelepathStrings.unknownName` elsewhere).
+var telepathUnknownName: String {
+    let isRussian: Bool
+    switch TelepathFlags.menuLanguage {
+    case .automatic:
+        isRussian = Locale.preferredLanguages.first?.lowercased().hasPrefix("ru") ?? false
+    case .english:
+        isRussian = false
+    case .russian:
+        isRussian = true
     }
+    return isRussian ? "неизвестное имя" : "unknown name"
+}
+
+/// For a peer whose name was made only of invisible characters (so it sanitizes to empty): the @username, else "unknown
+/// name", so such a peer never shows blank or as a deleted account.
+public func telepathInvisibleNameFallback(username: String?, unknownName: String? = nil) -> String {
     if let username = username, !username.isEmpty {
         return "@\(username)"
     }
-    return "invisible name"
+    return unknownName ?? telepathUnknownName
+}
+
+public extension EnginePeer {
+    /// The name consists only of invisible characters, so something else is shown in its place ("fix invisible name"):
+    /// the places that draw names make it stand out.
+    var telepathNameIsFallback: Bool {
+        if !TelepathFlags.fixInvisibleName {
+            return false
+        }
+        let rawName: String
+        switch self {
+        case let .user(user):
+            rawName = (user.firstName ?? "") + (user.lastName ?? "")
+        case let .legacyGroup(group):
+            rawName = group.title
+        case let .channel(channel):
+            rawName = channel.title
+        default:
+            return false
+        }
+        return !rawName.isEmpty && telepathSanitizedDisplayName(rawName).isEmpty
+    }
 }
 
 /// A group or channel title without its invisible characters; a title made only of them becomes the @username or
-/// "invisible name". A title that was really empty stays empty.
-public func telepathSanitizedTitleOrFallback(_ title: String, username: String?) -> String {
+/// "unknown name". A title that was really empty stays empty.
+public func telepathSanitizedTitleOrFallback(_ title: String, username: String?, unknownName: String? = nil) -> String {
     let sanitized = telepathSanitizedDisplayName(title)
     if !sanitized.isEmpty {
         return sanitized
     }
     if !title.isEmpty {
-        if let username = username, !username.isEmpty {
-            return "@\(username)"
-        }
-        return "invisible name"
+        return telepathInvisibleNameFallback(username: username, unknownName: unknownName)
     }
     return sanitized
 }
@@ -124,7 +153,7 @@ func telepathSanitizedPeerTitle(_ peer: Peer) -> String {
         } else if !lastName.isEmpty {
             return lastName
         } else if !rawFirstName.isEmpty || !rawLastName.isEmpty {
-            return telepathInvisibleNameFallback(username: user.addressName, phone: user.phone)
+            return telepathInvisibleNameFallback(username: user.addressName)
         } else if let phone = user.phone, !phone.isEmpty {
             return phone
         } else {

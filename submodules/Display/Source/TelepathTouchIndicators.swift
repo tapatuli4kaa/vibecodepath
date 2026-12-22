@@ -3,7 +3,7 @@ import UIKit
 
 // Telepath: "Show touches".
 /// Settings ▸ telepath ▸ "Show touches" (`TelepathFlags.showTouches`): a circle under every finger, with a short
-/// fading trail while it moves, so a screen recording shows what was pressed. Display cannot see TelepathFlags
+/// line behind it while it moves, so a screen recording shows what was pressed. Display cannot see TelepathFlags
 /// (TelegramCore), so TelegramUI sets `isEnabled` at launch and whenever the flags change.
 ///
 /// The app's `UIApplication.sendEvent` override hands every event here *after* delivering it, so touches are
@@ -46,24 +46,45 @@ private final class TelepathTouchIndicatorsRenderer {
     private static let circleSize: CGFloat = 38.0
     private static let circleColor = UIColor(white: 0.5, alpha: 0.45).cgColor
     private static let circleBorderColor = UIColor(white: 1.0, alpha: 0.9).cgColor
-    private static let trailColor = UIColor(white: 0.5, alpha: 0.4).cgColor
+    private static let trailColor = UIColor(white: 0.5, alpha: 0.45).cgColor
     private static let trailWidth: CGFloat = 10.0
+    /// How long a point of the trail stays: the line's tail follows the finger this far behind.
     private static let trailDuration: Double = 0.35
     private static let fadeOutDuration: Double = 0.3
-    /// The trail grows by one segment once the finger has moved this far, so a resting finger adds nothing.
-    private static let trailStep: CGFloat = 2.0
+    /// The trail takes a new point once the finger has moved this far, so a resting finger adds nothing.
+    private static let trailStep: CGFloat = 1.0
+
+    /// The line behind a finger: one path, so that its color is even however the points overlap. It outlives its
+    /// indicator until its last point is gone.
+    private final class Trail {
+        let layer: CAShapeLayer
+        /// The finger's path with the time each point was reached, oldest first.
+        var points: [(point: CGPoint, time: Double)]
+
+        init(layer: CAShapeLayer, point: CGPoint, time: Double) {
+            self.layer = layer
+            self.points = [(point, time)]
+        }
+    }
+
+    /// Keeps the display link from retaining the renderer.
+    private final class DisplayLinkTarget: NSObject {
+        weak var renderer: TelepathTouchIndicatorsRenderer?
+
+        @objc func tick() {
+            self.renderer?.updateTrails()
+        }
+    }
 
     private final class Indicator {
         weak var touch: UITouch?
         let circle: CALayer
-        weak var container: CALayer?
-        var lastTrailPoint: CGPoint
+        let trail: Trail
 
-        init(touch: UITouch, circle: CALayer, container: CALayer, point: CGPoint) {
+        init(touch: UITouch, circle: CALayer, trail: Trail) {
             self.touch = touch
             self.circle = circle
-            self.container = container
-            self.lastTrailPoint = point
+            self.trail = trail
         }
     }
 
@@ -79,6 +100,12 @@ private final class TelepathTouchIndicatorsRenderer {
 
     private var indicators: [ObjectIdentifier: Indicator] = [:]
     private var containers: [ObjectIdentifier: WindowContainer] = [:]
+    private var trails: [Trail] = []
+    private var displayLink: CADisplayLink?
+
+    deinit {
+        self.displayLink?.invalidate()
+    }
 
     func handle(_ event: UIEvent) {
         guard let touches = event.allTouches, !touches.isEmpty || !self.indicators.isEmpty else {
@@ -112,7 +139,9 @@ private final class TelepathTouchIndicatorsRenderer {
                     self.indicators[id] = indicator
                 }
                 if touch.phase == .moved {
-                    self.move(indicator, to: point)
+                    // Every sample the screen took since the last event, not just the latest, keeps fast curves round.
+                    let samples = event.coalescedTouches(for: touch) ?? [touch]
+                    self.move(indicator, along: samples.map { $0.location(in: window) }, to: point)
                 }
             case .ended, .cancelled:
                 if let existing {
@@ -138,6 +167,7 @@ private final class TelepathTouchIndicatorsRenderer {
                 self.indicators[id] = nil
             }
         }
+        self.removeFinishedTrails()
         for (id, container) in self.containers where container.window == nil {
             container.layer.removeFromSuperlayer()
             self.containers[id] = nil
@@ -152,6 +182,9 @@ private final class TelepathTouchIndicatorsRenderer {
         }
         self.containers.removeAll()
         self.indicators.removeAll()
+        self.trails.removeAll()
+        self.displayLink?.invalidate()
+        self.displayLink = nil
     }
 
     private func container(for window: UIWindow) -> CALayer {
@@ -189,7 +222,18 @@ private final class TelepathTouchIndicatorsRenderer {
         circle.shadowRadius = 3.0
         circle.shadowOffset = CGSize()
         circle.shadowPath = UIBezierPath(ovalIn: circle.bounds).cgPath
+
+        let trailLayer = CAShapeLayer()
+        trailLayer.frame = container.bounds
+        trailLayer.fillColor = nil
+        trailLayer.strokeColor = TelepathTouchIndicatorsRenderer.trailColor
+        trailLayer.lineWidth = TelepathTouchIndicatorsRenderer.trailWidth
+        trailLayer.lineCap = .round
+        trailLayer.lineJoin = .round
+        container.addSublayer(trailLayer)
         container.addSublayer(circle)
+        let trail = Trail(layer: trailLayer, point: point, time: CACurrentMediaTime())
+        self.trails.append(trail)
 
         let appear = CABasicAnimation(keyPath: "transform.scale")
         appear.fromValue = 0.6 as NSNumber
@@ -198,37 +242,95 @@ private final class TelepathTouchIndicatorsRenderer {
         appear.timingFunction = CAMediaTimingFunction(name: .easeOut)
         circle.add(appear, forKey: "appear")
 
-        return Indicator(touch: touch, circle: circle, container: container, point: point)
+        return Indicator(touch: touch, circle: circle, trail: trail)
     }
 
-    private func move(_ indicator: Indicator, to point: CGPoint) {
+    private func move(_ indicator: Indicator, along points: [CGPoint], to point: CGPoint) {
         indicator.circle.position = point
 
-        let from = indicator.lastTrailPoint
-        let dx = point.x - from.x
-        let dy = point.y - from.y
-        if dx * dx + dy * dy < TelepathTouchIndicatorsRenderer.trailStep * TelepathTouchIndicatorsRenderer.trailStep {
-            return
+        let trail = indicator.trail
+        let time = CACurrentMediaTime()
+        let step = TelepathTouchIndicatorsRenderer.trailStep
+        for point in points {
+            if let last = trail.points.last {
+                let dx = point.x - last.point.x
+                let dy = point.y - last.point.y
+                if dx * dx + dy * dy < step * step {
+                    continue
+                }
+            }
+            trail.points.append((point, time))
         }
-        indicator.lastTrailPoint = point
-        guard let container = indicator.container else {
-            return
-        }
+        TelepathTouchIndicatorsRenderer.draw(trail)
+        self.startDisplayLink()
+    }
 
+    private func startDisplayLink() {
+        if self.displayLink != nil {
+            return
+        }
+        let target = DisplayLinkTarget()
+        target.renderer = self
+        let displayLink = CADisplayLink(target: target, selector: #selector(DisplayLinkTarget.tick))
+        if #available(iOS 15.0, *) {
+            displayLink.preferredFrameRateRange = CAFrameRateRange(minimum: 60.0, maximum: 120.0, preferred: 120.0)
+        }
+        displayLink.add(to: .main, forMode: .common)
+        self.displayLink = displayLink
+    }
+
+    /// Shortens every trail from its tail, a frame at a time, and stops once none has a line left.
+    private func updateTrails() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+
+        let limit = CACurrentMediaTime() - TelepathTouchIndicatorsRenderer.trailDuration
+        var hasLines = false
+        for trail in self.trails {
+            // The newest point stays: a finger that moves again goes on from it.
+            while trail.points.count > 1 && trail.points[0].time < limit {
+                trail.points.removeFirst()
+            }
+            TelepathTouchIndicatorsRenderer.draw(trail)
+            if trail.points.count > 1 {
+                hasLines = true
+            }
+        }
+        self.removeFinishedTrails()
+
+        CATransaction.commit()
+
+        if !hasLines {
+            self.displayLink?.invalidate()
+            self.displayLink = nil
+        }
+    }
+
+    private func removeFinishedTrails() {
+        self.trails.removeAll(where: { trail in
+            if trail.points.count > 1 || self.indicators.values.contains(where: { $0.trail === trail }) {
+                return false
+            }
+            trail.layer.removeFromSuperlayer()
+            return true
+        })
+    }
+
+    /// A smooth curve through the middles of the finger's steps, with the points themselves as controls.
+    private static func draw(_ trail: Trail) {
+        guard trail.points.count > 1 else {
+            trail.layer.path = nil
+            return
+        }
+        let points = trail.points.map { $0.point }
         let path = CGMutablePath()
-        path.move(to: from)
-        path.addLine(to: point)
-
-        let segment = CAShapeLayer()
-        segment.frame = container.bounds
-        segment.path = path
-        segment.fillColor = nil
-        segment.strokeColor = TelepathTouchIndicatorsRenderer.trailColor
-        segment.lineWidth = TelepathTouchIndicatorsRenderer.trailWidth
-        segment.lineCap = .round
-        container.insertSublayer(segment, below: indicator.circle)
-
-        TelepathTouchIndicatorsRenderer.fadeOut(segment, duration: TelepathTouchIndicatorsRenderer.trailDuration, scale: nil)
+        path.move(to: points[0])
+        for i in 1 ..< points.count - 1 {
+            let middle = CGPoint(x: (points[i].x + points[i + 1].x) / 2.0, y: (points[i].y + points[i + 1].y) / 2.0)
+            path.addQuadCurve(to: middle, control: points[i])
+        }
+        path.addLine(to: points[points.count - 1])
+        trail.layer.path = path
     }
 
     private func finish(_ indicator: Indicator) {

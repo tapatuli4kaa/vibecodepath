@@ -166,11 +166,13 @@ jobs:
       - name: release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        # what changed since the previous release is written by hand in .github/release-notes.md, in the push that is built.
         run: |
+          { cat .github/release-notes.md; echo; echo "$CONFIGURATION, self-signed: re-sign with sideloadly or altstore before installing"; } > "$RUNNER_TEMP/release-notes.md"
           gh release create "build-$BUILD_NUMBER" out/Telepath.ipa \
             --repo "$GITHUB_REPOSITORY" \
             --title "Telepath $APP_VERSION ($BUILD_NUMBER)$([ "$CONFIGURATION" = debug_arm64 ] && echo ' debug')" \
-            --notes "$CONFIGURATION, self-signed: re-sign with sideloadly or altstore before installing"
+            --notes-file "$RUNNER_TEMP/release-notes.md"
 
       # Only export selected dependency outputs, never the active cache.
       # A cache service outage must not invalidate an already published IPA.

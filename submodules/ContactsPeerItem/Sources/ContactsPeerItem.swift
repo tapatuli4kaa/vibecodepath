@@ -1076,6 +1076,9 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
                             titleAttributedString = NSAttributedString(string: item.presentationData.strings.DialogList_Replies, font: titleBoldFont, textColor: textColor)
                         } else if peer.id.isAnonymousSavedMessages {
                             titleAttributedString = NSAttributedString(string: item.presentationData.strings.ChatList_AuthorHidden, font: titleBoldFont, textColor: textColor)
+                        } else if let fallbackName = TelepathStrings(item.presentationData.strings).fallbackName(for: peer) {
+                            // Telepath: a stand-in for an invisible name stands out.
+                            titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: fallbackName, font: titleBoldFont, textColor: textColor), isFallback: true)
                         } else if let firstName = user.firstName, let lastName = user.lastName, !firstName.isEmpty, !lastName.isEmpty {
                             let string = NSMutableAttributedString()
                             switch item.displayOrder {
@@ -1096,6 +1099,9 @@ public class ContactsPeerItemNode: ItemListRevealOptionsItemNode {
                         } else {
                             titleAttributedString = NSAttributedString(string: item.presentationData.strings.User_DeletedAccount, font: titleBoldFont, textColor: textColor)
                         }
+                    } else if let fallbackName = TelepathStrings(item.presentationData.strings).fallbackName(for: peer) {
+                        // Telepath
+                        titleAttributedString = telepathFallbackNameStyled(NSAttributedString(string: fallbackName, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor), isFallback: true)
                     } else if case let .legacyGroup(group) = peer {
                         titleAttributedString = NSAttributedString(string: group.title, font: titleBoldFont, textColor: item.presentationData.theme.list.itemPrimaryTextColor)
                     } else if case let .channel(channel) = peer {

@@ -32,6 +32,11 @@ private let telepathDeepLinkWordSet: CharacterSet = {
 // an unknown page name inside that shape is still linked and opens nothing.
 private func telepathDeepLinkBodyIsOpenable(_ body: String) -> Bool {
     let lowercased = body.lowercased()
+    // a link to a published settings profile (`TelepathProfileSharing.parseLink`): its code and nothing after it.
+    if lowercased.hasPrefix("profile/") {
+        let code = lowercased.dropFirst("profile/".count)
+        return code.count == 12 && code.allSatisfy { ($0 >= "a" && $0 <= "z") || ($0 >= "0" && $0 <= "9") }
+    }
     let host = "settings"
     guard lowercased.hasPrefix(host) else {
         return false

@@ -446,6 +446,76 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
     
     public var isAIEnabled: Bool = false
 
+    // Telepath: "send as a file". Set by a chat; the button takes the AI editor button's place while the text is longer
+    // than one message holds. `telepathCanSendAsFile` is asked only for such a text.
+    public var telepathSendAsFile: (() -> Void)?
+    public var telepathCanSendAsFile: (() -> Bool)?
+    private var telepathFileButton: (button: HighlightTrackingButton, icon: UIImageView)?
+    /// Read as the field is measured, before the panel is laid out.
+    private var telepathOffersFile = false
+
+    private func telepathTextNeedsFile() -> Bool {
+        guard self.telepathSendAsFile != nil, let context = self.context, let node = self.richTextInputNode, let interfaceState = self.presentationInterfaceState, interfaceState.interfaceState.editMessage == nil else {
+            return false
+        }
+        if case .customChatContents = interfaceState.subject {
+            return false
+        }
+        // Counted as the send splits it, in UTF-16 units.
+        guard (node.text as NSString).length > Int(context.userLimits.maxMessageLength) else {
+            return false
+        }
+        // A rich message (media, tables) has its own limit, and a text file would lose them.
+        return node.currentInputContent().content.isEntityExpressible() && (self.telepathCanSendAsFile?() ?? true)
+    }
+
+    @objc private func telepathFileButtonPressed() {
+        self.telepathSendAsFile?()
+    }
+
+    private func updateTelepathFileButton(isVisible: Bool, interfaceState: ChatPresentationInterfaceState, transition: ComponentTransition) {
+        if self.telepathFileButton == nil && !isVisible {
+            return
+        }
+        let fileButton: (button: HighlightTrackingButton, icon: UIImageView)
+        if let current = self.telepathFileButton {
+            fileButton = current
+        } else {
+            fileButton = (HighlightTrackingButton(), UIImageView())
+            self.telepathFileButton = fileButton
+            let icon = fileButton.icon
+            fileButton.button.highligthedChanged = { [weak self, weak icon] highlighted in
+                guard let icon, self?.telepathOffersFile == true else {
+                    return
+                }
+                if highlighted {
+                    icon.alpha = 0.6
+                } else {
+                    ContainedViewLayoutTransition.animated(duration: 0.25, curve: .easeInOut).updateAlpha(layer: icon.layer, alpha: 1.0)
+                }
+            }
+            fileButton.button.addTarget(self, action: #selector(self.telepathFileButtonPressed), for: .touchUpInside)
+            icon.image = UIImage(systemName: "doc.text", withConfiguration: UIImage.SymbolConfiguration(pointSize: 19.0, weight: .regular))?.withRenderingMode(.alwaysTemplate)
+            icon.isUserInteractionEnabled = false
+            icon.alpha = 0.0
+            icon.layer.transform = CATransform3DMakeScale(0.001, 0.001, 1.0)
+            fileButton.button.isAccessibilityElement = true
+            self.attachmentButtonBackground.contentView.addSubview(icon)
+            self.attachmentButtonBackground.contentView.addSubview(fileButton.button)
+        }
+        fileButton.button.accessibilityLabel = TelepathStrings(interfaceState.strings).sendTextAsFile
+        fileButton.icon.tintColor = interfaceState.theme.chat.inputPanel.panelControlColor
+        let slot = CGRect(origin: CGPoint(), size: CGSize(width: 40.0, height: 40.0))
+        fileButton.button.frame = slot
+        if let image = fileButton.icon.image {
+            fileButton.icon.bounds = CGRect(origin: CGPoint(), size: image.size)
+            fileButton.icon.center = CGPoint(x: slot.midX, y: slot.midY)
+        }
+        fileButton.button.isHidden = !isVisible
+        transition.setAlpha(view: fileButton.icon, alpha: isVisible ? 1.0 : 0.0)
+        transition.setScale(view: fileButton.icon, scale: isVisible ? 1.0 : 0.001)
+    }
+
     // Telepath: dictation's Enhance goes with the composer's AI button (settings ▸ stickers, emoji & keyboard).
     var isDictationEnhanceEnabled: Bool {
         return self.isAIEnabled && TelepathFlags.keyboardAIEditorButton
@@ -1726,6 +1796,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         let maxHeight = max(maxHeight, 40.0)
         // Telepath: measured again below, with the attach button switched off.
         self.telepathAIUsesAttachmentSlot = false
+        self.telepathOffersFile = self.telepathTextNeedsFile()
         
         var textFieldInsets = self.textFieldInsets(metrics: metrics, bottomInset: bottomInset)
         let fieldMaxHeight = self.textFieldMaxHeight(maxHeight, metrics: metrics, bottomInset: bottomInset)
@@ -1781,7 +1852,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             var measuredHeight = richTextInputNode.textHeightForWidth(maxTextWidth, rightInset: textInputViewRealInsets.right)
             // Telepath: with the attach button switched off the AI button takes its slot once the text reaches
             // three lines. Measured without the slot first, so reserving it does not itself wrap the text.
-            if !self.telepathShowsAttachButton, self.isAIEnabled, TelepathFlags.keyboardAIEditorButton, !richTextInputNode.inputContentIsEmptyWhitespaceTrimmed {
+            if !self.telepathShowsAttachButton, (self.isAIEnabled && TelepathFlags.keyboardAIEditorButton) || self.telepathOffersFile, !richTextInputNode.inputContentIsEmptyWhitespaceTrimmed {
                 let threeLineHeight = self.threeLineFieldHeight(forWidth: width, node: richTextInputNode, metrics: metrics, bottomInset: bottomInset, textFieldInsets: textFieldInsets) - textFieldInsets.bottom - actualTextInputViewInternalInsets.top - actualTextInputViewInternalInsets.bottom
                 if min(ceil(measuredHeight), updatedMaxHeight) >= threeLineHeight - 0.5 {
                     self.telepathAIUsesAttachmentSlot = true
@@ -4337,17 +4408,24 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         
         // AI-button visibility + capsule height (3-line rule). When shown, the attachment glass background
         // grows UPWARD into a pill (bottom edge stays at textInputFrame.maxY): + at the bottom slot, AI at the top.
-        var isAIButtonVisible = false
+        // Telepath: `isTopSlotVisible` is for either button of the slot, the AI editor's or "send as a file".
+        var isTopSlotVisible = false
         var attachmentPillHeight: CGFloat = 40.0
         let inputHasNonWhitespaceText = !(self.richTextInputNode?.inputContentIsEmptyWhitespaceTrimmed ?? true)
         // Telepath: the AI editor button can be switched off; without the attach button it takes its 40pt slot.
-        if self.isAIEnabled, TelepathFlags.keyboardAIEditorButton, inputHasNonWhitespaceText, !isDictating, !(self.dictationStorage?.hidesAttachmentAIButton ?? false), let node = self.richTextInputNode {
+        if (self.isAIEnabled && TelepathFlags.keyboardAIEditorButton) || self.telepathOffersFile, inputHasNonWhitespaceText, !isDictating, !(self.dictationStorage?.hidesAttachmentAIButton ?? false), let node = self.richTextInputNode {
             let threeLineHeight = self.threeLineFieldHeight(forWidth: baseWidth, node: node, metrics: metrics, bottomInset: bottomInset, textFieldInsets: textFieldInsets)
             if textInputHeight >= threeLineHeight - 0.5 {
-                isAIButtonVisible = true
+                isTopSlotVisible = true
                 attachmentPillHeight = self.telepathShowsAttachButton ? threeLineHeight : 40.0
             }
         }
+
+        // Telepath
+        let isFileButtonVisible = isTopSlotVisible && self.telepathOffersFile
+        let isAIButtonVisible = isTopSlotVisible && !self.telepathOffersFile
+        // The two buttons change places smoothly even when a paste lays the panel out at once.
+        let slotTransition: ComponentTransition = transition.isAnimated ? ComponentTransition(transition) : (isFileButtonVisible != ((self.telepathFileButton?.icon.alpha ?? 0.0) > 0.0) ? .easeInOut(duration: 0.25) : .immediate)
 
         let attachmentButtonFrame = CGRect(origin: CGPoint(x: attachmentButtonX, y: textInputFrame.maxY - attachmentPillHeight), size: CGSize(width: 40.0, height: attachmentPillHeight))
         attachmentButtonX += self.telepathHasAttachmentSlot ? 46.0 : 0.0
@@ -4366,7 +4444,7 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
         // Telepath: a switched-off attach button is hidden; its glass stays while the AI button uses the slot.
         transition.updateAlpha(layer: self.attachmentButton.layer, alpha: self.telepathShowsAttachButton ? 1.0 : 0.0)
         transition.updateAlpha(layer: self.attachmentButtonIcon.layer, alpha: self.telepathShowsAttachButton ? 1.0 : 0.0)
-        transition.updateAlpha(layer: self.attachmentButtonBackground.layer, alpha: (self.telepathShowsAttachButton || isAIButtonVisible) ? attachmentButtonAlpha : 0.0)
+        transition.updateAlpha(layer: self.attachmentButtonBackground.layer, alpha: (self.telepathShowsAttachButton || isTopSlotVisible) ? attachmentButtonAlpha : 0.0)
 
         // AI button in the TOP 40x40 slot of the capsule (fades in with the 3-line rule).
         if self.isAIEnabled && TelepathFlags.keyboardAIEditorButton {
@@ -4403,14 +4481,15 @@ public class ChatTextInputPanelNode: ChatInputPanelNode, ASEditableTextNodeDeleg
             }
             // Collapsed (pillHeight == 40): the AI slot coincides with the + slot, so it must NOT intercept + taps.
             aiButton.button.isUserInteractionEnabled = isAIButtonVisible
-            ComponentTransition(transition).setAlpha(view: aiButton.button, alpha: isAIButtonVisible ? 1.0 : 0.0)
-            ComponentTransition(transition).setAlpha(view: aiButton.icon, alpha: isAIButtonVisible ? 1.0 : 0.0)
-            ComponentTransition(transition).setScale(view: aiButton.icon, scale: isAIButtonVisible ? 1.0 : 0.001)
+            slotTransition.setAlpha(view: aiButton.button, alpha: isAIButtonVisible ? 1.0 : 0.0)
+            slotTransition.setAlpha(view: aiButton.icon, alpha: isAIButtonVisible ? 1.0 : 0.0)
+            slotTransition.setScale(view: aiButton.icon, scale: isAIButtonVisible ? 1.0 : 0.001)
         } else if let aiButton = self.attachmentAIButton {
             self.attachmentAIButton = nil
             aiButton.button.removeFromSuperview()
             aiButton.icon.removeFromSuperview()
         }
+        self.updateTelepathFileButton(isVisible: isFileButtonVisible, interfaceState: interfaceState, transition: slotTransition) // Telepath
 
         // Telepath: no media thumbnail over a switched-off attach button.
         if self.telepathShowsAttachButton, let context = self.context, let interfaceState = self.presentationInterfaceState, let editMessageState = interfaceState.editMessageState, let updatedMediaReference = editMessageState.mediaReference {

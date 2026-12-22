@@ -121,6 +121,21 @@ public func telepathOpenSettingsDeepLink(context: AccountContext, link: Telepath
     navigationController.setViewControllers(navigationController.viewControllers + controllers.map { $0 as UIViewController }, animated: true)
 }
 
+/// opens the settings profiles page (the pages before it first), which fetches the profile published under `code` and
+/// shows what applying it would change.
+public func telepathOpenSharedProfile(context: AccountContext, code: String, navigationController: NavigationController?) {
+    guard let navigationController = navigationController ?? (context.sharedContext.mainWindow?.viewController as? NavigationController) else {
+        return
+    }
+    var controllers: [ViewController] = []
+    for page in TelepathSettingsDeepLinkPage.profiles.parents {
+        controllers.append(telepathSettingsDeepLinkController(context: context, page: page, focus: nil))
+    }
+    controllers.append(telepathSettingsProfilesController(context: context, importCode: code))
+    navigationController.view.endEditing(true)
+    navigationController.setViewControllers(navigationController.viewControllers + controllers.map { $0 as UIViewController }, animated: true)
+}
+
 private func telepathSettingsDeepLinkController(context: AccountContext, page: TelepathSettingsDeepLinkPage, focus: TelepathSettingsFocus?) -> ViewController {
     switch page {
     case .root, .accounts, .messages, .appearance, .settings:

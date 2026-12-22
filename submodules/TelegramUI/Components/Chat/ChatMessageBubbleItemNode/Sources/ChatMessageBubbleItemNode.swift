@@ -2417,6 +2417,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         }
         
         var authorNameString: String?
+        var telepathAuthorNameIsFallback = false // Telepath: a stand-in for an invisible name stands out.
         var authorRank: CachedChannelAdminRank?
         var authorIsChannel: Bool = false
         switch content {
@@ -2854,6 +2855,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
         if initialDisplayHeader && displayAuthorInfo && !item.presentationData.theme.theme.telepathShotHidesAuthorNames {
             if let peer = firstMessage.peers[firstMessage.id.peerId] as? TelegramChannel, case .broadcast = peer.info, item.content.firstMessage.adAttribute == nil, !overrideEffectiveAuthor {
                 authorNameString = EnginePeer(peer).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                telepathAuthorNameIsFallback = EnginePeer(peer).telepathNameIsFallback // Telepath
                 
                 let peer = (peer as Peer)
                 let nameColors: PeerNameColors.Colors?
@@ -2868,6 +2870,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 authorNameColor = nameColors?.main
             } else if let effectiveAuthor = effectiveAuthor {
                 authorNameString = EnginePeer(effectiveAuthor).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                telepathAuthorNameIsFallback = EnginePeer(effectiveAuthor).telepathNameIsFallback // Telepath
                 // Not when the author is the chat itself (an anonymous admin), which the chat header already badges, as
                 // a broadcast channel's own posts above.
                 if effectiveAuthor.id != item.message.id.peerId {
@@ -3202,7 +3205,7 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                 
                 var viaSuffix: NSAttributedString?
                 if let authorNameString = authorNameString, let authorNameColor = authorNameColor, let inlineBotNameString = inlineBotNameString {
-                    let mutableString = NSMutableAttributedString(string: "\(authorNameString) ", attributes: [NSAttributedString.Key.font: nameFont, NSAttributedString.Key.foregroundColor: authorNameColor])
+                    let mutableString = NSMutableAttributedString(attributedString: telepathFallbackNameStyled(NSAttributedString(string: "\(authorNameString) ", font: nameFont, textColor: authorNameColor), isFallback: telepathAuthorNameIsFallback)) // Telepath
                     let bodyAttributes = MarkdownAttributeSet(font: nameFont, textColor: inlineBotNameColor)
                     let boldAttributes = MarkdownAttributeSet(font: inlineBotPrefixFont, textColor: inlineBotNameColor)
                     let botString = addAttributesToStringWithRanges(item.presentationData.strings.Conversation_MessageViaUser("@\(inlineBotNameString)")._tuple, body: bodyAttributes, argumentAttributes: [0: boldAttributes])
@@ -3210,14 +3213,14 @@ public class ChatMessageBubbleItemNode: ChatMessageItemView, ChatMessagePreviewI
                     attributedString = mutableString
                     viaSuffix = botString
                 } else if let authorNameString = authorNameString, let authorNameColor = authorNameColor, let guestChatViaFromNameString = guestChatViaFromNameString {
-                    let mutableString = NSMutableAttributedString(string: "\(authorNameString) ", attributes: [NSAttributedString.Key.font: nameFont, NSAttributedString.Key.foregroundColor: authorNameColor])
+                    let mutableString = NSMutableAttributedString(attributedString: telepathFallbackNameStyled(NSAttributedString(string: "\(authorNameString) ", font: nameFont, textColor: authorNameColor), isFallback: telepathAuthorNameIsFallback)) // Telepath
                     let bodyAttributes = MarkdownAttributeSet(font: regularFont, textColor: authorNameColor)
                     let botString = addAttributesToStringWithRanges(item.presentationData.strings.Conversation_MessageGuestChatForUser(guestChatViaFromNameString)._tuple, body: bodyAttributes, argumentAttributes: [:])
                     mutableString.append(botString)
                     attributedString = mutableString
                     viaSuffix = botString
                 } else if let authorNameString = authorNameString, let authorNameColor = authorNameColor {
-                    attributedString = NSAttributedString(string: authorNameString, font: nameFont, textColor: authorNameColor)
+                    attributedString = telepathFallbackNameStyled(NSAttributedString(string: authorNameString, font: nameFont, textColor: authorNameColor), isFallback: telepathAuthorNameIsFallback) // Telepath
                 } else if let inlineBotNameString = inlineBotNameString {
                     let bodyAttributes = MarkdownAttributeSet(font: inlineBotPrefixFont, textColor: inlineBotNameColor)
                     let boldAttributes = MarkdownAttributeSet(font: nameFont, textColor: inlineBotNameColor)
