@@ -3,6 +3,12 @@
 Guidance for coding agents working in this repository. The project guide is [`CLAUDE.md`](CLAUDE.md): how to build,
 which simulators to use, how to drive them (XcodeBuildMCP) and the invariants of each subsystem. Read it first.
 
+## Commit authorship
+
+Every commit's git author is tapatuli4kaa, whose project this is; the agent is only a co-author (`Co-Authored-By:`),
+never the author. Take the name and email from commit `182a8de`, do not guess them. The full rule, with the commands and
+the fallback: [`CLAUDE.md`](CLAUDE.md), "Commit authorship".
+
 ## Visual features and animations: judge them from recorded frames
 
 A green build and passing unit tests say nothing about how a change looks or moves. For any visual change, and always

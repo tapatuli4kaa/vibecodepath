@@ -20,6 +20,24 @@ to the Telegram codebase.
 - **Settings.** Client options are in `TelepathSettings` (`submodules/TelegramUIPreferences`), cached in memory because
   message and member cells read them on every layout.
 
+### Commit authorship
+
+Telepath is tapatuli4kaa's project, so **tapatuli4kaa is the git author of every commit an agent makes here**. Claude (or
+any other agent) is only a co-author, in a `Co-Authored-By:` line at the end of the message, never the author.
+
+- Before the first commit, take the name and email from tapatuli4kaa's existing commits; never guess them:
+
+  ```sh
+  git config user.name "$(git log -1 --format=%an 182a8de)"
+  git config user.email "$(git log -1 --format=%ae 182a8de)"
+  ```
+
+- kxpka, with that account's GitHub noreply address, is a last resort, only when committing as tapatuli4kaa is
+  impossible. Say so and explain why.
+- Do not create commits in a way that makes the agent the author, such as through the GitHub API as an app.
+- Before pushing, check `git log --format='%h %an <%ae>' origin/main..HEAD` and fix the author of your own unpushed
+  commits. Never rewrite commits that are already pushed, whoever their author is.
+
 ## Build
 
 The app is built using Bazel via the `Make.py` wrapper. There is no selective per-module build — the only supported invocation builds the full `Telegram/Telegram` target.
