@@ -307,9 +307,10 @@ filegroup(
     ], exclude = ["Telegram-iOS/Icons.xcassets/**/.*"]),
 )
 
-# Telepath: one app icon for now, no alternates.
+# Telepath: the app icons, each with a dark variant. The blue one is the app's own (`primary_app_icon` of the
+# application), the others are alternates; their names are also in AppDelegate's `getAvailableAlternateIcons`.
 
-composer_icon_folders = ["Telegram"]
+composer_icon_folders = ["TelepathBlue", "TelepathGreen", "TelepathPurple"]
 
 [
     filegroup(
@@ -1965,6 +1966,7 @@ ios_application(
         ":UrlTypesInfoPlist",
     ],
     app_icons = [ ":{}_icon".format(name) for name in composer_icon_folders ],
+    primary_app_icon = "TelepathBlue",
     resources = [
         ":LaunchScreen",
     ] + ([":WidgetRuntimeExtension_ExtensionPoint"] if telegram_has_widget_runtime_extension else []),

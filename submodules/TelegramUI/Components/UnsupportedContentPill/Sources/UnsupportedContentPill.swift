@@ -42,7 +42,7 @@ public struct UnsupportedContentPillStrings: Equatable {
     public init(strings: PresentationStrings) {
         self.init(
             title: strings.Conversation_UnsupportedMedia_Title,
-            text: strings.Conversation_UnsupportedMedia_Text,
+            text: TelepathStrings(strings).unsupportedMessageText, // Telepath: the app to update is telepath.
             action: strings.Conversation_UnsupportedMedia_Action
         )
     }

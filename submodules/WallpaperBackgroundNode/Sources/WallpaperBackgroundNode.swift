@@ -2067,7 +2067,18 @@ public final class WallpaperBackgroundNodeImpl: ASDisplayNode, WallpaperBackgrou
             return nil
         }
         sourceView.addPortal(view: portalView)
-        return WallpaperBackgroundNodeImpl.BubbleBackgroundPortalNodeImpl(portalView: portalView)
+        let portalNode = WallpaperBackgroundNodeImpl.BubbleBackgroundPortalNodeImpl(portalView: portalView)
+        // Telepath: the bubble's own colour under the portal. the portal's content is opaque and covers it; a portal the
+        // system leaves empty used to leave the bubble with nothing but its outline.
+        switch type {
+        case .free:
+            break
+        case .incoming:
+            portalNode.backgroundColor = self.bubbleTheme?.chat.message.incoming.bubble.withWallpaper.fill.first
+        case .outgoing:
+            portalNode.backgroundColor = self.bubbleTheme?.chat.message.outgoing.bubble.withWallpaper.fill.first
+        }
+        return portalNode
     }
     
     public func makeFreeBackground() -> PortalView? {

@@ -28,6 +28,8 @@ private enum TelepathSettingsRow: Equatable {
     /// Telepath: a button that does something at once, in the accent colour.
     case action(String)
     case info(String)
+    /// Telepath: the logo and the name, over the main page's rows.
+    case logo
     // Telepath: the live previews of the appearance page: the tab bar, the folder strip and the quick
     // reactions over a sample message.
     case tabsPreview(TelepathTabsPreviewState)
@@ -87,6 +89,8 @@ private struct TelepathSettingsEntry: ItemListNodeEntry {
             })
         case let .info(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
+        case .logo:
+            return TelepathLogoItem(presentationData: presentationData, sectionId: self.section)
         case let .tabsPreview(state):
             let strings = TelepathStrings(presentationData.strings)
             return TelepathTabsPreviewItem(context: arguments.context, presentationData: presentationData, previewTitle: strings.appearancePreview, state: state, sectionId: self.section)
@@ -282,6 +286,8 @@ public func telepathSettingsController(context: AccountContext) -> ViewControlle
             var b = TelepathSettingsBuilder()
             // Telepath: the feature groups.
             b.header(strings.settingsFunctionsHeader)
+            // Telepath: above the section's header (place 0), without shifting the sections' row ids.
+            b.add(id: b.id(99), .logo, place: -1)
             b.add(id: b.id(1), .link(strings.settingsAccounts))
             b.add(id: b.id(2), .link(strings.settingsMessages))
             b.add(id: b.id(3), .link(strings.settingsAppearance))

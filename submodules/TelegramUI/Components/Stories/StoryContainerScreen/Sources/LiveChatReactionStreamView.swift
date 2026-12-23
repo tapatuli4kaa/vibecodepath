@@ -255,22 +255,11 @@ final class LiveChatReactionStreamView: UIView {
         self.layer.addSublayer(self.itemLayerContainer)
         
         self.layer.addSublayer(self.hierarchyTracker)
-        self.hierarchyTracker.isInHierarchyUpdated = { [weak self] inHierarchy in
+        self.hierarchyTracker.isInHierarchyUpdated = { [weak self] _ in
             guard let self else {
                 return
             }
-            if inHierarchy {
-                if self.displayLink == nil {
-                    self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
-                        guard let self else {
-                            return
-                        }
-                        self.updatePhysics()
-                    })
-                }
-            } else {
-                self.displayLink = nil
-            }
+            self.updateDisplayLink()
         }
     }
     
@@ -303,6 +292,26 @@ final class LiveChatReactionStreamView: UIView {
         }
     }
     
+    // Telepath: the reaction physics link used to run at the maximum preferred frame rate for the
+    // entire time a live story was on screen, even with zero flying items — keeping the shared driver
+    // awake at up to 120 Hz. It now exists only while items are actually flying, and 60 fps is plenty
+    // for the sinusoidal float.
+    private func updateDisplayLink() {
+        let needsLink = self.hierarchyTracker.isInHierarchy && !self.itemLayers.isEmpty
+        if needsLink {
+            if self.displayLink == nil {
+                self.displayLink = SharedDisplayLinkDriver.shared.add(framesPerSecond: .max, { [weak self] _ in
+                    guard let self else {
+                        return
+                    }
+                    self.updatePhysics()
+                })
+            }
+        } else {
+            self.displayLink = nil
+        }
+    }
+
     private func addRenderedItem(image: UIImage) {
         let id = self.nextId
         self.nextId += 1
@@ -314,6 +323,7 @@ final class LiveChatReactionStreamView: UIView {
         itemLayer.frame = CGRect(origin: CGPoint(x: itemX, y: -image.size.height * 0.5), size: image.size)
         self.itemLayers[id] = itemLayer
         self.itemLayerContainer.addSublayer(itemLayer)
+        self.updateDisplayLink()
         
         let itemDuration: Double = 1.2 + Double(random.next()) * 0.8
         
@@ -336,6 +346,7 @@ final class LiveChatReactionStreamView: UIView {
                 if let itemLayer = self.itemLayers[id] {
                     self.itemLayers.removeValue(forKey: id)
                     itemLayer.removeFromSuperlayer()
+                    self.updateDisplayLink()
                 }
             })
         })

@@ -6,8 +6,22 @@ import SwiftSignalKit
 import GZip
 import Display
 
+// Telepath: every other frame of a 60 fps sticker while the phone saves power or is hot.
+func animatedStickerEffectiveStepAndTimeout(
+    sourceFrameRate: Double,
+    allowsFrameSkipping: Bool,
+    isSavingPower: Bool
+) -> (frameStep: Int, timeout: Double) {
+    let clampedRate = max(1.0, sourceFrameRate)
+    if allowsFrameSkipping && clampedRate > 35.0 && isSavingPower {
+        return (2, 2.0 / clampedRate)
+    }
+    return (1, 1.0 / clampedRate)
+}
+
 public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode {
-    private static let sharedQueue = Queue(name: "DirectAnimatedStickerNode", qos: .userInteractive)
+    // Telepath: decoding runs below the main thread's priority, so it doesn't take the processor from scrolling.
+    private static let sharedQueue = Queue(name: "DirectAnimatedStickerNode", qos: .default)
     
     private final class LoadFrameTask {
         var isCancelled: Bool = false
@@ -82,13 +96,39 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
     private var loadFrameTasks: [Int: LoadFrameTask] = [:]
     private var nextFrameTimer: SwiftSignalKit.Timer?
     
+    // Telepath: nothing is decoded while the app is in the background.
+    private var isInForeground: Bool = true
+    private var backgroundObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
+    
 
     override public init() {
 
         super.init()
+        
+        self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: OperationQueue.main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.isInForeground = false
+            self.updatePlayback()
+        })
+        self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: OperationQueue.main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.isInForeground = true
+            self.updatePlayback()
+        })
     }
     
     deinit {
+        if let backgroundObserver = self.backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let foregroundObserver = self.foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
+        }
         self.sourceDisposable?.dispose()
         self.nextFrameTimer?.invalidate()
     }
@@ -135,7 +175,7 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
     }
     
     private func updatePlayback() {
-        let isPlaying = self.visibility && (self.lottieInstance != nil || self.videoSource != nil)
+        let isPlaying = self.isInForeground && self.visibility && (self.lottieInstance != nil || self.videoSource != nil)
         if self.isPlaying != isPlaying {
             self.isPlaying = isPlaying
             
@@ -151,16 +191,19 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
         }
     }
     
-    private func startNextFrameTimerIfNeeded() {
-        var frameRate: Double?
+    private func currentStepAndTimeout() -> (frameStep: Int, timeout: Double)? {
         if let lottieInstance = self.lottieInstance {
-            frameRate = Double(lottieInstance.frameRate)
+            return animatedStickerEffectiveStepAndTimeout(sourceFrameRate: Double(lottieInstance.frameRate), allowsFrameSkipping: true, isSavingPower: TelepathPowerState.isSaving)
         } else if let videoSource = self.videoSource {
-            frameRate = Double(videoSource.frameRate)
+            return animatedStickerEffectiveStepAndTimeout(sourceFrameRate: Double(videoSource.frameRate), allowsFrameSkipping: false, isSavingPower: TelepathPowerState.isSaving)
+        } else {
+            return nil
         }
-        
-        if self.nextFrameTimer == nil, let frameRate = frameRate, self.frameImages[self.frameIndex] != nil {
-            let nextFrameTimer = SwiftSignalKit.Timer(timeout: 1.0 / frameRate, repeat: false, completion: { [weak self] in
+    }
+    
+    private func startNextFrameTimerIfNeeded() {
+        if self.nextFrameTimer == nil, let stepAndTimeout = self.currentStepAndTimeout(), self.frameImages[self.frameIndex] != nil {
+            let nextFrameTimer = SwiftSignalKit.Timer(timeout: stepAndTimeout.timeout, repeat: false, completion: { [weak self] in
                 guard let strongSelf = self else {
                     return
                 }
@@ -179,11 +222,13 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
         } else if let videoSource = self.videoSource {
             frameCount = Int(videoSource.frameCount)
         }
-        guard let frameCount = frameCount else {
+        guard let frameCount = frameCount, frameCount > 0 else {
             return
         }
         
-        if self.frameIndex == frameCount - 1 {
+        let step = self.currentStepAndTimeout()?.frameStep ?? 1
+        
+        if self.frameIndex >= frameCount - 1 {
             switch self.playbackMode {
             case .loop:
                 self.completed(false)
@@ -207,13 +252,47 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
             case .still:
                 break
             }
+            self.frameIndex = 0
+        } else if self.frameIndex + step >= frameCount {
+            switch self.playbackMode {
+            case .loop:
+                self.completed(false)
+                self.frameIndex = 0
+            case let .count(count):
+                if count > 1 {
+                    self.playbackMode = .count(count - 1)
+                    self.completed(false)
+                    self.frameIndex = 0
+                } else {
+                    self.frameIndex = frameCount - 1
+                }
+            case .once, .still:
+                self.frameIndex = frameCount - 1
+            }
+        } else {
+            self.frameIndex = self.frameIndex + step
         }
-        
-        let nextFrameIndex = (self.frameIndex + 1) % frameCount
-        self.frameIndex = nextFrameIndex
         
         self.updateFrameImageIfNeeded()
         self.updateLoadFrameTasks()
+    }
+    
+    private func nextPrefetchFrameIndex(frameCount: Int) -> Int {
+        let step = self.currentStepAndTimeout()?.frameStep ?? 1
+        if self.frameIndex >= frameCount - 1 {
+            return 0
+        } else if self.frameIndex + step >= frameCount {
+            switch self.playbackMode {
+            case .loop:
+                return 0
+            case let .count(count):
+                return count > 1 ? 0 : frameCount - 1
+            case .once, .still:
+                return frameCount - 1
+            }
+        } else {
+            return self.frameIndex + step
+        }
     }
     
     private func updateFrameImageIfNeeded() {
@@ -223,15 +302,11 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
         } else if let videoSource = self.videoSource {
             frameCount = Int(videoSource.frameCount)
         }
-        guard let frameCount = frameCount else {
+        guard let frameCount = frameCount, frameCount > 0 else {
             return
         }
         
-        var allowedIndices: [Int] = []
-        for i in 0 ..< 2 {
-            let mappedIndex = (self.frameIndex + i) % frameCount
-            allowedIndices.append(mappedIndex)
-        }
+        let allowedIndices: [Int] = [self.frameIndex % frameCount, self.nextPrefetchFrameIndex(frameCount: frameCount)]
         
         var removeKeys: [Int] = []
         for index in self.frameImages.keys {
@@ -272,7 +347,7 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
         } else if let videoSource = self.videoSource {
             frameCount = Int(videoSource.frameCount)
         }
-        guard let frameCount = frameCount else {
+        guard let frameCount = frameCount, frameCount > 0 else {
             return
         }
                 
@@ -280,7 +355,7 @@ public final class DirectAnimatedStickerNode: ASDisplayNode, AnimatedStickerNode
         if self.frameImages[frameIndex] == nil {
             self.maybeStartLoadFrameTask(frameIndex: frameIndex)
         } else {
-            self.maybeStartLoadFrameTask(frameIndex: (frameIndex + 1) % frameCount)
+            self.maybeStartLoadFrameTask(frameIndex: self.nextPrefetchFrameIndex(frameCount: frameCount))
         }
     }
     

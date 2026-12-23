@@ -25,54 +25,6 @@ public func telepathJoinDateFullString(dateTimeFormat: PresentationDateTimeForma
     return dateString + " " + timeString
 }
 
-/// Telepath: a join date in a member list, with no word between the day and the time and the clock's am or pm as
-/// uppercase as the device writes it: "today 14:22", "yesterday 3:25 PM", "27.10.2026 3:25 PM" (the full year).
-public func telepathJoinDateListString(strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, timestamp: Int32) -> String {
-    var t = time_t(timestamp)
-    var timeinfo = tm()
-    localtime_r(&t, &timeinfo)
-    var now = time_t(Int32(CFAbsoluteTimeGetCurrent() + NSTimeIntervalSince1970))
-    var timeinfoNow = tm()
-    localtime_r(&now, &timeinfoNow)
-
-    let telepathStrings = TelepathStrings(strings)
-    let timeString = stringForShortTimestamp(hours: timeinfo.tm_hour, minutes: timeinfo.tm_min, dateTimeFormat: dateTimeFormat)
-    let dayString: String
-    if timeinfo.tm_year == timeinfoNow.tm_year && timeinfo.tm_yday == timeinfoNow.tm_yday {
-        dayString = telepathStrings.joinDateToday
-    } else if timeinfo.tm_year == timeinfoNow.tm_year && timeinfo.tm_yday == timeinfoNow.tm_yday - 1 {
-        dayString = telepathStrings.joinDateYesterday
-    } else if timeinfo.tm_year == timeinfoNow.tm_year - 1 && timeinfo.tm_mon == 11 && timeinfo.tm_mday == 31 && timeinfoNow.tm_yday == 0 {
-        dayString = telepathStrings.joinDateYesterday
-    } else {
-        dayString = stringForTimestamp(day: timeinfo.tm_mday, month: timeinfo.tm_mon + 1, year: timeinfo.tm_year, dateTimeFormat: telepathFullYearDateTimeFormat(dateTimeFormat))
-    }
-    return dayString + " " + timeString
-}
-
-/// telepath: when a member of a group or channel list joined it. never for the owner: the server sends no membership date
-/// for them, and the chat's `creationDate` that once stood in is, for a member who looks, that member's own join date.
-/// nil without a date. `enclosingPeer` is the chat the list is of.
-public func telepathMemberListJoinTimestamp(participant: ChannelParticipant, enclosingPeer: EnginePeer?) -> Int32? {
-    switch participant {
-    case let .member(_, invitedAt, _, _, _, _):
-        return invitedAt > 0 ? invitedAt : nil
-    case .creator:
-        return nil
-    }
-}
-
-/// Telepath: the line under a member's name in a group's or channel's member list: "joined today 14:22", or
-/// "subscribed …" in a channel's list.
-public func telepathMemberListJoinedText(strings: PresentationStrings, dateTimeFormat: PresentationDateTimeFormat, timestamp: Int32, enclosingPeer: EnginePeer?) -> String {
-    let telepathStrings = TelepathStrings(strings)
-    let dateString = telepathJoinDateListString(strings: strings, dateTimeFormat: dateTimeFormat, timestamp: timestamp)
-    if case let .channel(channel) = enclosingPeer, case .broadcast = channel.info {
-        return telepathStrings.memberListSubscribed(dateString)
-    }
-    return telepathStrings.memberListJoined(dateString)
-}
-
 /// telepath: the forward date's row in a message's menu, when the original was written: always the date, never "today",
 /// and the time with seconds: "written 03.12.2026 at 1:17:06 AM". the full year and the device's 12- or 24-hour clock
 /// with am or pm in uppercase; only the words follow the lowercase interface.

@@ -54,6 +54,12 @@ final class ProfileInfoCardView: UIView {
         var iconTint: Tint?
         /// The bio and the note: collapsed to 3 lines (all 4 when exactly 4) under "more", or expanded for good.
         var collapse: Collapse?
+        /// Telepath: a value alone, without a label over it or anything under it ("mutual contact"): its row is as tall as
+        /// an action's, with the value in the middle.
+        var telepathIsValueOnly: Bool {
+            return self.label.isEmpty && self.rightLabel == nil && self.extra == nil && self.icon == nil && self.collapse == nil && self.button == nil && self.custom == nil && !self.isAction && self.value.length != 0
+        }
+
         /// An action row: one centred line, 52 pt.
         var isAction: Bool = false
         var handleSpoilers: Bool = false
@@ -147,6 +153,8 @@ final class ProfileInfoCardView: UIView {
     /// F §2.9, Info.swift:71-111.
     static let cornerRadius: CGFloat = 26.0
     static let oneLineRowHeight: CGFloat = 64.0
+    /// Telepath: a row of a value alone, without a label ("mutual contact").
+    static let telepathValueOnlyRowHeight: CGFloat = 52.0
     static let horizontalInset: CGFloat = 16.0
     static let qrTrailingInset: CGFloat = 12.0
     static let qrSize: CGFloat = 30.0
@@ -860,6 +868,9 @@ final class ProfileInfoRowView: ContextControllerSourceView {
         if row.button != nil, let buttonTop = self.buttonTop(row: row) {
             return buttonTop + ProfileInfoRowView.buttonHeight + ProfileInfoRowView.buttonBottomSpacing
         }
+        if row.telepathIsValueOnly {
+            return max(ProfileInfoCardView.telepathValueOnlyRowHeight, self.valueSize.height + 30.0)
+        }
         var textHeight = max(ProfileInfoCardView.valueLineHeight, self.valueSize.height)
         if row.extra != nil {
             textHeight += self.extraSize.height
@@ -999,7 +1010,8 @@ final class ProfileInfoRowView: ContextControllerSourceView {
             self.rightLabelView.isHidden = true
         }
 
-        let valueY = ProfileInfoCardView.topPadding + ProfileInfoCardView.labelLineHeight + ProfileInfoCardView.labelValueSpacing
+        // Telepath: a row without a label has its value in the middle, not under an empty line.
+        let valueY = row.telepathIsValueOnly ? floorToScreenPixels((size.height - self.valueSize.height) / 2.0) : ProfileInfoCardView.topPadding + ProfileInfoCardView.labelLineHeight + ProfileInfoCardView.labelValueSpacing
         if let valueComponentView = self.valueView.view {
             transition.setFrame(view: valueComponentView, frame: CGRect(x: ProfileInfoCardView.horizontalInset, y: valueY, width: self.valueSize.width, height: self.valueSize.height))
         }

@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       configuration:
-        description: "debug_arm64: fast test build. release_arm64: optimized build, several times slower to compile"
+        description: "release_arm64: optimized build, as on push. debug_arm64: unoptimized, for debugging only"
         type: choice
         options: [ release_arm64, debug_arm64 ]
         default: release_arm64
@@ -24,10 +24,10 @@ concurrency:
   group: telepath-ipa
   cancel-in-progress: false
 
-# a push to main makes a fast debug build to try changes on the phone; an optimized
-# release build is started by hand (actions > telepath ipa > run workflow).
+# a push to main makes an optimized release build: debug builds run most of the swift code unoptimized
+# and stutter on a hot phone. a debug build can still be started by hand (actions > telepath ipa > run workflow).
 env:
-  CONFIGURATION: ${{ inputs.configuration || 'debug_arm64' }}
+  CONFIGURATION: ${{ inputs.configuration || 'release_arm64' }}
 
 jobs:
   build:
@@ -55,9 +55,10 @@ jobs:
           XCODE_VERSION=$(python3 -c 'import json;print(json.load(open("versions.json"))["xcode"])')
           sudo xcode-select -s /Applications/Xcode_$XCODE_VERSION.app/Contents/Developer
           xcodebuild -version
-          # each configuration keeps its own cache: their actions never overlap.
+          # each configuration keeps its own cache: their actions never overlap. the braces matter: without them the
+          # shell read the name together with the architecture after it, and both shared one key.
           if [ "$CONFIGURATION" = release_arm64 ]; then KIND=""; else KIND="$CONFIGURATION-"; fi
-          echo "CACHE_PREFIX=telepath-v1-$KIND${{ runner.arch }}-${{ hashFiles('versions.json', '.bazelrc') }}-" >> "$GITHUB_ENV"
+          echo "CACHE_PREFIX=telepath-v1-${KIND}${{ runner.arch }}-${{ hashFiles('versions.json', '.bazelrc') }}-" >> "$GITHUB_ENV"
 
       # Each run saves a new immutable snapshot. Bazel checks individual
       # action keys, so a source edit need not invalidate every dependency.

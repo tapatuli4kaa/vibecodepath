@@ -20,6 +20,15 @@ import TelegramNotices
 import AppBundle
 import CompositeTextNode
 
+// Telepath: "reply to «name»", with a stand-in for an invisible name in its own look.
+private func telepathReplyPanelTitle(_ string: PresentationStrings.FormattedString, nameIsFallback: Bool, color: UIColor) -> NSAttributedString {
+    let result = NSMutableAttributedString(string: string.string, font: Font.medium(15.0), textColor: color)
+    if nameIsFallback, let nameRange = string.ranges.first?.range, nameRange.location >= 0, NSMaxRange(nameRange) <= result.length {
+        result.replaceCharacters(in: nameRange, with: telepathFallbackNameStyled(result.attributedSubstring(from: nameRange), isFallback: true))
+    }
+    return result
+}
+
 public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
     private let messageDisposable = MetaDisposable()
     public let chatPeerId: EnginePeer.Id
@@ -126,18 +135,22 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                 let message = messageView.message
 
                 var authorName = ""
+                var telepathAuthorNameIsFallback = false // Telepath
                 var text = ""
                 var previewText = NSAttributedString()
                 var isText = true
                 if let forwardInfo = message?.forwardInfo, forwardInfo.flags.contains(.isImported) {
                     if let author = forwardInfo.author {
                         authorName = EnginePeer(author).displayTitle(strings: strings, displayOrder: nameDisplayOrder)
+                        telepathAuthorNameIsFallback = EnginePeer(author).telepathNameIsFallback
                     } else if let authorSignature = forwardInfo.authorSignature {
                         // Telepath: "fix invisible name" - a plain-text name is sanitized too.
                         authorName = telepathSanitizedSignature(authorSignature)
+                        telepathAuthorNameIsFallback = telepathSignatureIsFallback(authorSignature)
                     }
                 } else if let author = message?.effectiveAuthor {
                     authorName = EnginePeer(author).displayTitle(strings: strings, displayOrder: nameDisplayOrder)
+                    telepathAuthorNameIsFallback = EnginePeer(author).telepathNameIsFallback
                 }
                 
                 let isMedia: Bool
@@ -281,11 +294,11 @@ public final class ReplyAccessoryPanelNode: AccessoryPanelNode {
                         let string = strongSelf.strings.Chat_ReplyPanel_ReplyToPollOption
                         titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
                     } else if let _ = strongSelf.quote {
-                        let string = strongSelf.strings.Chat_ReplyPanel_ReplyToQuoteBy(authorName).string
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        let string = strongSelf.strings.Chat_ReplyPanel_ReplyToQuoteBy(authorName)
+                        titleText = [.text(telepathReplyPanelTitle(string, nameIsFallback: telepathAuthorNameIsFallback, color: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
                     } else {
-                        let string = strongSelf.strings.Conversation_ReplyMessagePanelTitle(authorName).string
-                        titleText = [.text(NSAttributedString(string: string, font: Font.medium(15.0), textColor: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
+                        let string = strongSelf.strings.Conversation_ReplyMessagePanelTitle(authorName)
+                        titleText = [.text(telepathReplyPanelTitle(string, nameIsFallback: telepathAuthorNameIsFallback, color: strongSelf.theme.chat.inputPanel.panelControlAccentColor))]
                     }
                     
                     if strongSelf.messageId.peerId != strongSelf.chatPeerId {

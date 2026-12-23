@@ -15,7 +15,6 @@ import ItemListPeerActionItem
 import InviteLinksUI
 import UndoUI
 import SendInviteLinkScreen
-import TelegramStringFormatting
 
 private final class ChannelMembersControllerArguments {
     let context: AccountContext
@@ -304,12 +303,6 @@ private enum ChannelMembersEntry: ItemListNodeEntry {
                 let text: ItemListPeerItemText
                 if case let .user(user) = participant.peer, let _ = user.botInfo {
                     text = .text(strings.Bot_GenericBotStatus, .secondary)
-                } else if TelepathSettings.showJoinDates, let joinedAt = telepathMemberListJoinTimestamp(participant: participant.participant, enclosingPeer: nil) {
-                    // telepath: the member list of the group's management screen is where join dates show, instead of
-                    // the presence line ("joined today 14:22"; a channel's list says "subscribed"). never the owner's.
-                    let telepathStrings = TelepathStrings(strings)
-                    let dateString = telepathJoinDateListString(strings: strings, dateTimeFormat: dateTimeFormat, timestamp: joinedAt)
-                    text = .text(isGroup ? telepathStrings.memberListJoined(dateString) : telepathStrings.memberListSubscribed(dateString), .secondary)
                 } else {
                     text = .presence
                 }

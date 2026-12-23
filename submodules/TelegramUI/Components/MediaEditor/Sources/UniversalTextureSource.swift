@@ -30,7 +30,11 @@ final class UniversalTextureSource: TextureSource {
     private var mainInputContext: InputContext?
     private var additionalInputContexts: [InputContext] = []
     
-    var forceUpdates = false
+    var forceUpdates = false {
+        didSet {
+            self.displayLink?.isPaused = !(self.rate > 0.0 || self.forceUpdates)
+        }
+    }
     private var rate: Float = 1.0
     
     weak var output: MediaEditorRenderer?
@@ -73,6 +77,7 @@ final class UniversalTextureSource: TextureSource {
 
     func setRate(_ rate: Float) {
         self.rate = rate
+        self.displayLink?.isPaused = !(rate > 0.0 || self.forceUpdates)
     }
     
     private var previousAdditionalOutput: [Int: MediaEditorRenderer.Input] = [:]

@@ -24,6 +24,13 @@ func telepathProfileExportMenuItems(environment: ProfileActionEnvironment) -> [C
     if (environment.controller?.chatLocation.peerId ?? peer.id).namespace == Namespaces.Peer.SecretChat {
         return []
     }
+    // a chat whose content is protected from saving is not exported either.
+    if peer.isCopyProtectionEnabled {
+        return []
+    }
+    if let cachedUserData = environment.data?.cachedData as? CachedUserData, cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+        return []
+    }
     let presentationData = environment.presentationData
     return [
         .action(ContextMenuActionItem(text: telepathChatExportMenuTitle(peer: peer, strings: presentationData.strings), icon: { theme in

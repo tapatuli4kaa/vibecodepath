@@ -60,6 +60,11 @@ private struct GlobalControlOptions: OptionSet {
     static let seek = GlobalControlOptions(rawValue: 1 << 5)
 }
 
+// Telepath: how close to its end a voice message counts as heard: three seconds, half of a shorter one.
+private func telepathVoiceEndMargin(duration: Double) -> Double {
+    return min(3.0, duration * 0.5)
+}
+
 public final class MediaManagerImpl: NSObject, MediaManager {
     public static var globalAudioSession: ManagedAudioSession {
         return sharedAudioSession
@@ -213,6 +218,9 @@ public final class MediaManagerImpl: NSObject, MediaManager {
     
     private let setPlaylistByTypeDisposables = DisposableDict<MediaManagerPlayerType>()
     private var mediaPlaybackStateDisposable = MetaDisposable()
+    // Telepath: voice messages heard to their end in the current playlist: the playback states are stored up to two seconds
+    // late, and one that comes after the end would bring the place back.
+    private let telepathEndedVoiceMessages = Atomic<Set<EngineMessage.Id>>(value: Set())
     
     private let sharedPlayerByGroup: [SharedMediaPlayerGroup: SharedMediaPlayer] = [:]
     private var currentOverlayVideoNode: OverlayMediaItemNode?
@@ -472,6 +480,7 @@ public final class MediaManagerImpl: NSObject, MediaManager {
             return .single(next) |> then(.complete() |> delay(2.0, queue: Queue.concurrentDefaultQueue()))
         }
         
+        let telepathEndedVoiceMessages = self.telepathEndedVoiceMessages
         self.mediaPlaybackStateDisposable.set(throttledSignal.startStrict(next: { accountStateAndType in
             let minimumStoreDuration: Double?
             if let (account, stateOrLoading, type) = accountStateAndType {
@@ -486,7 +495,7 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                 }
             
                 // Telepath: with "remember playback position" a voice message's place is kept when it is paused too, and
-                // its last second is the end.
+                // its last seconds are the end.
                 let telepathRemembers = type == .voice && TelepathFlags.rememberVoicePlayback
                 var telepathStores = false
                 if case let .state(state) = stateOrLoading {
@@ -500,10 +509,22 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                     }
                 }
                 let telepathMargin: Double = telepathRemembers ? 1.0 : 5.0
+                if telepathRemembers, case let .state(state) = stateOrLoading, let item = state.item as? MessageMediaPlaylistItem, telepathEndedVoiceMessages.with({ $0.contains(item.message.id) }) {
+                    if state.status.timestamp < state.status.duration * 0.5 {
+                        // played again in the same playlist.
+                        let _ = telepathEndedVoiceMessages.modify { ended in
+                            var ended = ended
+                            ended.remove(item.message.id)
+                            return ended
+                        }
+                    } else {
+                        telepathStores = false
+                    }
+                }
                 if let minimumStoreDuration = minimumStoreDuration, case let .state(state) = stateOrLoading, state.status.duration >= minimumStoreDuration, telepathStores {
                     if let item = state.item as? MessageMediaPlaylistItem {
                         var storedState: MediaPlaybackStoredState?
-                        if state.status.timestamp > telepathMargin && state.status.timestamp < state.status.duration - telepathMargin {
+                        if state.status.timestamp > telepathMargin && state.status.timestamp < state.status.duration - (telepathRemembers ? telepathVoiceEndMargin(duration: state.status.duration) : telepathMargin) {
                             storedState = MediaPlaybackStoredState(timestamp: state.status.timestamp, playbackRate: state.status.baseRate > 1.0 ? .x2 : .x1)
                         }
                         let _ = updateMediaPlaybackStoredStateInteractively(engine: TelegramEngine(account: account), messageId: item.message.id, state: storedState).startStandalone()
@@ -564,6 +585,7 @@ public final class MediaManagerImpl: NSObject, MediaManager {
     
     public func setPlaylist(_ playlist: (AccountContext, SharedMediaPlaylist)?, type: MediaManagerPlayerType, control: SharedMediaPlayerControlAction) {
         assert(Queue.mainQueue().isCurrent())
+        let telepathEndedVoiceMessages = self.telepathEndedVoiceMessages // Telepath
         let inputData: Signal<(AccountContext, SharedMediaPlaylist, MusicPlaybackSettings, MediaPlaybackStoredState?)?, NoError>
         if let (context, playlist) = playlist {
             inputData = self.accountManager.sharedData(keys: [ApplicationSpecificSharedDataKeys.musicPlaybackSettings])
@@ -576,7 +598,8 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                     |> mapToSignal { storedState -> Signal<MediaPlaybackStoredState?, NoError> in
                         // Telepath: with "remember playback position" off, a voice message resumes only when telegram
                         // itself would have kept its place (5 minutes or longer), not from a place kept while it was on.
-                        guard let storedState, type == .voice, !TelepathFlags.rememberVoicePlayback else {
+                        // a place in the last seconds means it was heard: it starts over.
+                        guard let storedState, type == .voice else {
                             return .single(storedState)
                         }
                         return context.engine.data.get(TelegramEngine.EngineData.Item.Messages.Message(id: messageId))
@@ -591,8 +614,13 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                                     break
                                 }
                             }
-                            if let duration, duration < 5.0 * 60.0 {
-                                return nil
+                            if let duration {
+                                if !TelepathFlags.rememberVoicePlayback && duration < 5.0 * 60.0 {
+                                    return nil
+                                }
+                                if storedState.timestamp >= duration - telepathVoiceEndMargin(duration: duration) {
+                                    return nil
+                                }
                             }
                             return storedState
                         }
@@ -630,10 +658,17 @@ public final class MediaManagerImpl: NSObject, MediaManager {
                                 
                                 let voiceMediaPlayer = SharedMediaPlayer(context: context, mediaManager: strongSelf, inForeground: strongSelf.inForeground, engine: context.engine, audioSession: strongSelf.audioSession, overlayMediaManager: strongSelf.overlayMediaManager, playlist: playlist, initialOrder: .reversed, initialLooping: .none, initialPlaybackRate: settings.voicePlaybackRate, playerIndex: nextPlayerIndex, controlPlaybackWithProximity: controlPlaybackWithProximity, type: type, continueInstantVideoLoopAfterFinish: continueInstantVideoLoopAfterFinish)
                                 strongSelf.voiceMediaPlayer = voiceMediaPlayer
+                                // Telepath: the ends of the previous playlist's messages no longer count.
+                                let _ = strongSelf.telepathEndedVoiceMessages.swap(Set())
                                 // Telepath: a message heard to its end starts over next time. The place kept last is up to
                                 // two seconds before the end, as playback states are stored that far apart.
                                 voiceMediaPlayer.telepathItemPlayedToEnd = { item in
                                     if TelepathFlags.rememberVoicePlayback, let item = item as? MessageMediaPlaylistItem {
+                                        let _ = telepathEndedVoiceMessages.modify { ended in
+                                            var ended = ended
+                                            ended.insert(item.message.id)
+                                            return ended
+                                        }
                                         let _ = updateMediaPlaybackStoredStateInteractively(engine: context.engine, messageId: item.message.id, state: nil).startStandalone()
                                     }
                                 }

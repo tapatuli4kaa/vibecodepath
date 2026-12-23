@@ -319,10 +319,10 @@ public enum ProfileInfoRow: Equatable {
     /// Telepath: the peer's ID in the Bot API form; a long press copies it.
     case peerId(String)
     /// Telepath: the date this account joined the group or channel shown, formatted; a long press copies it.
-    case telepathJoined(String)
+    case telepathJoined(isChannel: Bool, date: String)
     /// Telepath: the date this user joined the group or channel the profile was opened from (`title`), formatted; a
     /// long press copies it.
-    case telepathMemberJoined(title: String, date: String)
+    case telepathMemberJoined(title: String, isChannel: Bool, date: String)
     /// Telepath: the data center of the peer's profile photo in a row of its own (`text`: "2, Amsterdam"); a long press
     /// copies `copyText` (the number).
     case telepathDataCenter(text: String, copyText: String)

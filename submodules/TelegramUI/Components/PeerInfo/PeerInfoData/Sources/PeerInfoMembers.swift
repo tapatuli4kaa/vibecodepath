@@ -26,6 +26,22 @@ public enum PeerInfoMember: Equatable {
         }
     }
 
+    /// Telepath: the member's join date, which a channel's list has, goes to the store before their profile opens, so
+    /// that the profile shows it at once.
+    public func telepathNoteJoinDate(accountPeerId: EnginePeer.Id, peerId: EnginePeer.Id) {
+        guard case let .channelMember(participant, _) = self else {
+            return
+        }
+        switch participant.participant {
+        case let .member(_, invitedAt, _, _, _, _):
+            if invitedAt > 0 {
+                TelepathJoinDateStore.shared.note(accountPeerId: accountPeerId, peerId: peerId, participantId: self.id, date: invitedAt)
+            }
+        case .creator:
+            TelepathJoinDateStore.shared.note(accountPeerId: accountPeerId, peerId: peerId, participantId: self.id, date: nil)
+        }
+    }
+
     public var peer: EnginePeer {
         switch self {
         case let .channelMember(participant, _):

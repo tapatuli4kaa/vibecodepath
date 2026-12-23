@@ -83,17 +83,13 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
             guard let self else {
                 return
             }
-            self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add { [weak self] _ in
-                guard let self else {
-                    return
-                }
-                self.updateAnimations()
-                if self.hasActiveAnimations {
-                    self.setNeedsUpdate()
-                }
+            // Telepath: pick up any animation that was pending while off-screen.
+            self.updateAnimations()
+            if self.hasActiveAnimations {
+                self.ensureDisplayLink()
             }
         }
-        
+
         self.didExitHierarchy = { [weak self] in
             guard let self else {
                 return
@@ -128,6 +124,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.primarySize.update(value: mappedSize, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
     func updatePrimaryHoleSize(_ size: CGFloat, transition: ComponentTransition = .immediate) {
@@ -138,6 +135,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.primaryHoleSize.update(value: mappedSize, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
     func updatePrimaryOffsetX(_ offset: CGFloat, transition: ComponentTransition = .immediate) {
@@ -148,6 +146,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.primaryOffsetX.update(value: mappedOffset, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
         
     func updatePrimaryOffsetY(_ offset: CGFloat, transition: ComponentTransition = .immediate) {
@@ -158,6 +157,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.primaryOffsetY.update(value: mappedOffset, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
     func updateSecondarySize(_ size: CGFloat, transition: ComponentTransition = .immediate) {
@@ -168,6 +168,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.secondarySize.update(value: mappedSize, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
     func updateSecondaryOffsetX(_ offset: CGFloat, transition: ComponentTransition = .immediate) {
@@ -178,6 +179,7 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.secondaryOffsetX.update(value: mappedOffset, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
     func updateSecondaryOffsetY(_ offset: CGFloat, transition: ComponentTransition = .immediate) {
@@ -188,8 +190,30 @@ final class StoryBlobLayer: MetalEngineSubjectLayer, MetalEngineSubject {
         self.secondaryOffsetY.update(value: mappedOffset, transition: transition)
         
         self.setNeedsUpdate()
+        self.ensureDisplayLink()
     }
     
+    // Telepath: the link used to run for the whole time the story strip was on screen, even with
+    // zero active animations. It is now created on demand — when an animated property update arrives
+    // or a pending animation is picked up on hierarchy entry — and drops itself on the first tick
+    // that finds nothing animating.
+    private func ensureDisplayLink() {
+        if self.displayLinkSubscription != nil {
+            return
+        }
+        self.displayLinkSubscription = SharedDisplayLinkDriver.shared.add { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.updateAnimations()
+            if self.hasActiveAnimations {
+                self.setNeedsUpdate()
+            } else {
+                self.displayLinkSubscription = nil
+            }
+        }
+    }
+
     private func updateAnimations() {
         let properties = [
             self.primarySize,

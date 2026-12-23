@@ -63,7 +63,12 @@ private func adjustFrameRate(animation: CAAnimation) {
                     return
                 }
             }
-            animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: preferredFps, preferred: maxFps)
+            // Telepath: at most 60 hz while the phone saves power or is hot.
+            if TelepathPowerState.isSaving {
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 60.0)
+            } else {
+                animation.preferredFrameRateRange = CAFrameRateRange(minimum: 30.0, maximum: preferredFps, preferred: maxFps)
+            }
         }
     }
 }

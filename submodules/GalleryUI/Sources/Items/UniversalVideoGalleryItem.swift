@@ -240,6 +240,7 @@ private final class UniversalVideoGalleryItemOverlayNode: GalleryOverlayContentN
         
     deinit {
         self.adDisposable.dispose()
+        self.timer?.invalidate()
     }
     
     func setMessage(context: AccountContext, message: Message) {

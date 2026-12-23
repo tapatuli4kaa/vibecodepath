@@ -4566,7 +4566,8 @@ public class CameraScreenImpl: ViewController, CameraScreen {
             }
             #endif
             self.camera?.stopCapture()
-            
+            self.controller?.chatOrientationSampler?.stop()
+
             self.cameraIsActive = false
             self.requestUpdateLayout(transition: .immediate)
         }
@@ -4584,6 +4585,7 @@ public class CameraScreenImpl: ViewController, CameraScreen {
                 self.mainPreviewView.isEnabled = true
                 self.additionalPreviewView.isEnabled = true
                 self.camera?.startCapture()
+                self.controller?.chatOrientationSampler?.start()
                 
                 if #available(iOS 13.0, *) {
                     let _ = (self.mainPreviewView.isPreviewing

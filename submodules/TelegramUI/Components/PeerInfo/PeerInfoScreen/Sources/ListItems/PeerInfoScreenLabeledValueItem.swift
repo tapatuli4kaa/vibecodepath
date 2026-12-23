@@ -736,7 +736,7 @@ private final class PeerInfoScreenLabeledValueItemNode: PeerInfoScreenItemNode {
         var height = topOffset * 2.0
         let labelFrame = CGRect(origin: CGPoint(x: sideInset, y: topOffset), size: labelSize)
         let rightLabelFrame = CGRect(origin: CGPoint(x: width - sideInsetRight - rightLabelSize.width, y: topOffset), size: rightLabelSize)
-        if labelSize.height > 0.0 {
+        if labelSize.height > 0.0 && !item.label.isEmpty { // Telepath: no line for an empty label.
             topOffset += labelSize.height + 3.0
             height += labelSize.height + 3.0
         }

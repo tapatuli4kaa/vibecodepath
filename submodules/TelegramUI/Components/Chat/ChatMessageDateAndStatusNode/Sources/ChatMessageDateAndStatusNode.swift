@@ -207,6 +207,18 @@ func packReactionRows(_ itemSizes: [CGSize], width: CGFloat, topInset: CGFloat) 
     return (positions, CGSize(width: widestRow, height: totalHeight), currentRowWidth)
 }
 
+// Telepath: the time's text, with an author's name that is a stand-in for an invisible one in the look of such names.
+private func telepathDateAttributedText(_ text: String, font: UIFont, color: UIColor) -> NSAttributedString {
+    let parts = text.components(separatedBy: telepathFallbackAuthorMarker)
+    guard parts.count == 3 else {
+        return NSAttributedString(string: text, font: font, textColor: color)
+    }
+    let result = NSMutableAttributedString(string: parts[0], font: font, textColor: color)
+    result.append(telepathFallbackNameStyled(NSAttributedString(string: parts[1], font: font, textColor: color), isFallback: true))
+    result.append(NSAttributedString(string: parts[2], font: font, textColor: color))
+    return result
+}
+
 public class ChatMessageDateAndStatusNode: ASDisplayNode {
     public struct TrailingReactionSettings {
         public var displayInline: Bool
@@ -665,7 +677,7 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
             }
             
             let dateFont = Font.regular(floor(arguments.presentationData.fontSize.baseDisplaySize * 11.0 / 17.0))
-            let (date, dateApply) = dateLayout(TextNodeLayoutArguments(attributedString: NSAttributedString(string: updatedDateText, font: dateFont, textColor: dateColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .middle, constrainedSize: arguments.constrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
+            let (date, dateApply) = dateLayout(TextNodeLayoutArguments(attributedString: telepathDateAttributedText(updatedDateText, font: dateFont, color: dateColor), backgroundColor: nil, maximumNumberOfLines: 1, truncationType: .middle, constrainedSize: arguments.constrainedSize, alignment: .natural, cutout: nil, insets: UIEdgeInsets()))
             
             let checkOffset = floor(arguments.presentationData.fontSize.baseDisplaySize * 6.0 / 17.0)
             

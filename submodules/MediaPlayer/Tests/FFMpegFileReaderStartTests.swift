@@ -47,6 +47,31 @@ final class FFMpegFileReaderStartTests: XCTestCase {
         XCTAssertEqual(times.filter { $0 >= 1.5 - 0.001 }, all.filter { $0 >= 1.5 - 0.001 })
     }
 
+    func testSeekToStartReplaysAllFrames() throws {
+        let path = try XCTUnwrap(Bundle(for: FFMpegFileReaderStartTests.self).path(forResource: "fragment", ofType: "mp4"))
+        let reader = try XCTUnwrap(FFMpegFileReader(
+            source: .file(path),
+            useHardwareAcceleration: false,
+            selectedStream: .mediaType(.video),
+            seek: nil,
+            maxReadablePts: nil
+        ))
+        var firstPass: [Double] = []
+        while case let .frame(frame) = reader.readFrame() {
+            firstPass.append(CMSampleBufferGetPresentationTimeStamp(frame.sampleBuffer).seconds)
+        }
+        XCTAssertEqual(firstPass.count, 75)
+
+        XCTAssertTrue(reader.seekToStart())
+
+        var secondPass: [Double] = []
+        while case let .frame(frame) = reader.readFrame() {
+            secondPass.append(CMSampleBufferGetPresentationTimeStamp(frame.sampleBuffer).seconds)
+        }
+        XCTAssertEqual(secondPass.count, 75)
+        XCTAssertEqual(secondPass.sorted(), firstPass.sorted())
+    }
+
     // The seek searches decode times, so a target in the decoder delay before a keyframe (at or after its decode time,
     // before its presentation time) lands on that keyframe, after frames of the previous group that present at or
     // after the target. Fixtures/fragment-videoedit.mp4 (see HLSFragmentTimingParityTests) carries an edit list on its

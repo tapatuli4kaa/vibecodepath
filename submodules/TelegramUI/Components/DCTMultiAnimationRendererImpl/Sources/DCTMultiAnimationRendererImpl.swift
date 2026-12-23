@@ -961,22 +961,22 @@ public final class DCTMultiAnimationRendererImpl: MultiAnimationRenderer {
         }
     }
 
-    // Telepath: follows low power mode while running, not only at launch: half the rate while it is on.
+    // Telepath: half the rate while the phone saves power or is hot, also when that changes while running.
     private var powerStateObserver: NSObjectProtocol?
 
     public init() {
-        if !ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.processorCount > 2 {
+        if !TelepathPowerState.isSaving && ProcessInfo.processInfo.processorCount > 2 {
             self.frameSkip = 1
         } else {
             self.frameSkip = 2
         }
-        self.powerStateObserver = NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: { [weak self] _ in
+        self.powerStateObserver = NotificationCenter.default.addObserver(forName: TelepathPowerState.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.updateFrameSkipForPowerState()
         })
     }
 
     private func updateFrameSkipForPowerState() {
-        let frameSkip = (!ProcessInfo.processInfo.isLowPowerModeEnabled && ProcessInfo.processInfo.processorCount > 2) ? 1 : 2
+        let frameSkip = (!TelepathPowerState.isSaving && ProcessInfo.processInfo.processorCount > 2) ? 1 : 2
         if self.frameSkip == frameSkip {
             return
         }

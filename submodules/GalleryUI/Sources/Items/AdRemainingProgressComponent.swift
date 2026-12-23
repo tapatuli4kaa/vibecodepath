@@ -78,6 +78,10 @@ public final class AdRemainingProgressComponent: Component {
         required init(coder: NSCoder) {
             preconditionFailure()
         }
+
+        deinit {
+            self.timer?.invalidate()
+        }
         
         @objc private func pressed() {
             guard let component = self.component else {
@@ -93,34 +97,39 @@ public final class AdRemainingProgressComponent: Component {
         var timer: SwiftSignalKit.Timer?
 
         func update(component: AdRemainingProgressComponent, availableSize: CGSize, state: EmptyComponentState, environment: Environment<Empty>, transition: ComponentTransition) -> CGSize {
-            if self.component == nil {
-                self.timer = SwiftSignalKit.Timer(timeout: 0.25, repeat: true, completion: { [weak self] progress in
-                    guard let self else {
-                        return
-                    }
-                    self.componentState?.updated(transition: .easeInOut(duration: 0.2))
-                }, queue: Queue.mainQueue())
-                self.timer?.start()
-            }
-            
             self.component = component
             self.componentState = state
-            
+
             let size = CGSize(width: 24.0, height: 24.0)
             let color = UIColor(rgb: 0x64d2ff)
-            
+
             if self.cancelIcon.image == nil {
                 self.cancelIcon.image = generateCancelIcon(color: color)
                 self.node.foregroundNodeColor = color
             }
-            
+
             var progress = 0.0
             let currentTimestamp = CFAbsoluteTimeGetCurrent()
             let minTimestamp = Double(component.initialTimestamp + component.minDisplayDuration)
             let initialTimestamp = Double(component.initialTimestamp)
-            
+
+            if currentTimestamp < minTimestamp {
+                if self.timer == nil {
+                    self.timer = SwiftSignalKit.Timer(timeout: 0.25, repeat: true, completion: { [weak self] progress in
+                        guard let self else {
+                            return
+                        }
+                        self.componentState?.updated(transition: .easeInOut(duration: 0.2))
+                    }, queue: Queue.mainQueue())
+                    self.timer?.start()
+                }
+            } else if let timer = self.timer {
+                self.timer = nil
+                timer.invalidate()
+            }
+
             let remaining = min(9, max(1, minTimestamp - currentTimestamp))
-            
+
             var textIsHidden = false
             if currentTimestamp >= initialTimestamp && currentTimestamp <= minTimestamp {
                 progress = (minTimestamp - currentTimestamp) / (minTimestamp - initialTimestamp)

@@ -575,7 +575,9 @@ public final class MediaBoxFileContextV2Impl: MediaBoxFileContext {
         private func linkCompleteFileIfFullyWritten() {
             if !self.isComplete, let truncationSize = self.fileMap.truncationSize, truncationSize == self.fileMap.sum {
                 self.isComplete = true
-                
+                self.fileMap.serialize(manager: self.manager, to: self.metaPath)
+                self.updateStorageAccountingIfNeeded(force: true)
+
                 self.destinationFile?.sync()
                 let linkResult = link(self.partialPath, self.fullPath)
                 if linkResult != 0 {
@@ -584,6 +586,27 @@ public final class MediaBoxFileContextV2Impl: MediaBoxFileContext {
             }
         }
         
+        /// Telepath: the meta file stays eagerly serialized on every part — other instances
+        /// (a synchronous resourceData probe, a reopened context after close) read it from disk
+        /// and depend on its exactness. What is debounced is only the SQLite accounting update:
+        /// an absolute, idempotent size value that the completion path and the storage scan
+        /// rewrite unconditionally, so skipping the intermediate states of it loses nothing —
+        /// while a 500 MB fetch otherwise performs a complete SQLite transaction per 128-512 KB
+        /// part, thousands per download.
+        private var lastStorageAccountingUpdateTime: Double = 0.0
+        private func updateStorageAccountingIfNeeded(force: Bool) {
+            let now = CFAbsoluteTimeGetCurrent()
+            if force || now - self.lastStorageAccountingUpdateTime >= 0.5 {
+                self.lastStorageAccountingUpdateTime = now
+                self.storageBox?.update(id: self.resourceId, size: self.fileMap.sum)
+            }
+        }
+
+        private func serializeFileMapAndUpdateAccounting() {
+            self.fileMap.serialize(manager: self.manager, to: self.metaPath)
+            self.updateStorageAccountingIfNeeded(force: false)
+        }
+
         /// Writes `dataRange` of `data` at `resourceOffset` and records it in the map.
         /// Returns false when the bytes are not known to be on disk; the caller decides
         /// what that means (a fetch fails, a local store is merely logged).
@@ -657,9 +680,7 @@ public final class MediaBoxFileContextV2Impl: MediaBoxFileContext {
             } else {
                 let range: Range<Int64> = resourceOffset ..< (resourceOffset + Int64(dataRange.count))
                 self.fileMap.fill(range)
-                self.fileMap.serialize(manager: self.manager, to: self.metaPath)
-                
-                self.storageBox?.update(id: self.resourceId, size: self.fileMap.sum)
+                self.serializeFileMapAndUpdateAccounting()
                 return true
             }
         }
@@ -728,9 +749,7 @@ public final class MediaBoxFileContextV2Impl: MediaBoxFileContext {
                 return false
             } else {
                 self.fileMap.fill(range)
-                self.fileMap.serialize(manager: self.manager, to: self.metaPath)
-                
-                self.storageBox?.update(id: self.resourceId, size: self.fileMap.sum)
+                self.serializeFileMapAndUpdateAccounting()
                 return true
             }
         }
