@@ -109,10 +109,8 @@ public final class SharedDisplayLinkDriver {
             self.isInForeground = true
             self.update()
         })
-        // Telepath: a pinned range is dropped (or restored) as soon as Low Power Mode changes. the cached state is read
-        // again first: this observer may run before the one that keeps it.
-        let _ = NotificationCenter.default.addObserver(forName: Notification.Name.NSProcessInfoPowerStateDidChange, object: nil, queue: .main, using: { [weak self] _ in
-            ProMotionRefreshRateLease.refreshLowPowerMode()
+        // Telepath: the rate changes as soon as the phone starts (or stops) saving power.
+        let _ = NotificationCenter.default.addObserver(forName: TelepathPowerState.didChangeNotification, object: nil, queue: .main, using: { [weak self] _ in
             self?.requestUpdate()
         })
         let _ = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: nil, using: { [weak self] _ in
@@ -183,6 +181,10 @@ public final class SharedDisplayLinkDriver {
                     case let .fps(fps):
                         if fps > 60 {
                             frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 120.0, preferred: 120.0)
+                        } else if fps <= 30 {
+                            // Telepath: with nothing but 30 fps clients (gifs) the link wakes the app 30 times a
+                            // second; the default range woke it on every frame to skip every other one.
+                            frameRateRange = CAFrameRateRange(minimum: 30.0, maximum: 60.0, preferred: 30.0)
                         } else {
                             frameRateRange = .default
                         }
@@ -196,8 +198,13 @@ public final class SharedDisplayLinkDriver {
 
                     // A scrolling list needs the high-rate hint while the finger is moving
                     // as well as during deceleration. Other clients retain adaptive timing.
-                    // Telepath: never in Low Power Mode, which the system means to cap the rate.
-                    if requiresMaximumFrameRate && !ProMotionRefreshRateLease.isLowPowerModeEnabled {
+                    // Telepath: not while the phone saves power or is hot: a steady 60 hz then, for every client that
+                    // would get more.
+                    if TelepathPowerState.isSaving {
+                        if maxFramesPerSecond > .fps(30) {
+                            frameRateRange = CAFrameRateRange(minimum: 60.0, maximum: 60.0, preferred: 60.0)
+                        }
+                    } else if requiresMaximumFrameRate {
                         frameRateRange = CAFrameRateRange(minimum: maxFps, maximum: maxFps, preferred: maxFps)
                     }
                 }

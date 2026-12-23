@@ -38,12 +38,22 @@ public struct TelepathStrings {
     public var settingsForwardDatesInfo: String { return self.text("The menu of a forwarded message shows when its original was written.", "В меню пересланного сообщения показывается, когда был написан оригинал.") }
     public var settingsGroupsHeader: String { return self.text("GROUPS AND CHANNELS", "ГРУППЫ И КАНАЛЫ") }
     public var settingsJoinDates: String { return self.text("Member Join Dates", "Дата вступления участников") }
-    // Telepath: the join dates are shown in profiles too.
-    public var settingsJoinDatesInfo: String { return self.text("Member lists of groups and channels show when each person joined; profiles show when you joined the group or channel, and when a member joined the chat you opened them from.", "В списке участников группы или канала под именем показывается, когда человек вступил; в профиле — когда вы вступили в группу или канал и когда участник вступил в чат, из которого открыт его профиль.") }
+    // Telepath: the join dates are shown in profiles only.
+    public var settingsJoinDatesInfo: String { return self.text("The profile of a group or channel shows when you joined it; a member's profile opened from a group or channel shows when they joined.", "В профиле группы или канала показывается, когда вы вступили или подписались, а в профиле участника, открытом из группы или канала, — когда вступил он.") }
 
     public func settingsVersion(_ version: String, _ build: String) -> String {
         return "telepath \(version) (\(build))"
     }
+
+    // MARK: - Words where telegram names itself
+
+    public var unsupportedMessageText: String { return self.text("Update telepath to view this message", "Обновите telepath, чтобы посмотреть это сообщение") }
+
+    // MARK: - App icons
+
+    public var appIconBlue: String { return self.text("Blue", "Голубая") }
+    public var appIconGreen: String { return self.text("Green", "Зелёная") }
+    public var appIconPurple: String { return self.text("Purple", "Фиолетовая") }
 
     // MARK: - Settings sections
 
@@ -132,10 +142,15 @@ public struct TelepathStrings {
     }
 
     // Telepath: the profile row with the date this account joined the group or channel.
-    public var joinedDateLabel: String { return self.text("Joined date", "Дата вступления") }
+    public func joinedDateLabel(isChannel: Bool) -> String {
+        return isChannel ? self.text("Subscribed", "Дата подписки") : self.text("Joined date", "Дата вступления")
+    }
 
     // Telepath: the profile row with the date a member joined the group or channel the profile was opened from.
-    public func memberJoinedLabel(_ chatTitle: String) -> String {
+    public func memberJoinedLabel(_ chatTitle: String, isChannel: Bool) -> String {
+        if isChannel {
+            return self.text("Subscribed to «\(chatTitle)»", "Подписался(-ась) на «\(chatTitle)»")
+        }
         return self.text("Joined «\(chatTitle)»", "Вступил(а) в «\(chatTitle)»")
     }
 

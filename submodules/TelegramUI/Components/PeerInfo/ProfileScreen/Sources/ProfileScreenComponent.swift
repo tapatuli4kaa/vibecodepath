@@ -406,13 +406,13 @@ final class ProfileScreenComponent: Component {
                 // Telepath
                 label = ""
                 value = TelepathStrings(strings).mutualContactText
-            case let .telepathJoined(date):
+            case let .telepathJoined(isChannel, date):
                 // Telepath
-                label = TelepathStrings(strings).joinedDateLabel
+                label = TelepathStrings(strings).joinedDateLabel(isChannel: isChannel)
                 value = date
-            case let .telepathMemberJoined(title, date):
+            case let .telepathMemberJoined(title, isChannel, date):
                 // Telepath
-                label = TelepathStrings(strings).memberJoinedLabel(title)
+                label = TelepathStrings(strings).memberJoinedLabel(title, isChannel: isChannel)
                 value = date
             case .businessHours, .location:
                 // Rows drawn by views of their own; the row keeps its tap, menu and highlight.
@@ -1498,10 +1498,10 @@ final class ProfileScreenComponent: Component {
                 // which would repeat the group's), and the user's in the chat the profile was opened from.
                 if TelepathSettings.showJoinDates {
                     if let data = component.data, data.threadData == nil, let joinedTimestamp = telepathOwnJoinedTimestamp(data: data, accountPeerId: component.context.account.peerId) {
-                        telepathJoinRows.append(.telepathJoined(telepathJoinDateString(timestamp: joinedTimestamp, dateTimeFormat: component.presentationData.dateTimeFormat)))
+                        telepathJoinRows.append(.telepathJoined(isChannel: telepathIsBroadcastChannel(data.peer), date: telepathJoinDateString(timestamp: joinedTimestamp, dateTimeFormat: component.presentationData.dateTimeFormat)))
                     }
                     if let memberJoined = self.controller?.telepathMemberJoined {
-                        telepathJoinRows.append(.telepathMemberJoined(title: memberJoined.title, date: telepathJoinDateString(timestamp: memberJoined.timestamp, dateTimeFormat: component.presentationData.dateTimeFormat)))
+                        telepathJoinRows.append(.telepathMemberJoined(title: memberJoined.title, isChannel: memberJoined.isChannel, date: memberJoined.dateString(dateTimeFormat: component.presentationData.dateTimeFormat)))
                     }
                 }
                 let infoRows = ProfileScreenComponent.infoRows(shownInfoRows, rowContext: snapshot.rowContext, textContext: textContext, strings: environment.strings, colors: .textSentinels)

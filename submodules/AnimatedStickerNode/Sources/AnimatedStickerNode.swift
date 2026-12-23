@@ -268,6 +268,11 @@ public final class DefaultAnimatedStickerNodeImpl: ASDisplayNode, AnimatedSticke
     
     public var forceSynchronous = false
     
+    private var isInForeground: Bool = true
+    private var pausedForBackground: Bool = false
+    private var backgroundObserver: NSObjectProtocol?
+    private var foregroundObserver: NSObjectProtocol?
+    
 
     public init(useMetalCache: Bool = false) {
         self.queue = sharedQueue
@@ -284,9 +289,46 @@ public final class DefaultAnimatedStickerNodeImpl: ASDisplayNode, AnimatedSticke
             strongSelf.isDisplaying = value
         }
         self.addSubnode(self.eventsNode)
+        
+        self.backgroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification, object: nil, queue: OperationQueue.main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.isInForeground = false
+            if self.autoplay {
+                if self.isPlaying {
+                    self.pausedForBackground = true
+                    self.pause()
+                }
+            } else {
+                self.updateIsPlaying()
+            }
+        })
+        self.foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: OperationQueue.main, using: { [weak self] _ in
+            guard let self else {
+                return
+            }
+            self.isInForeground = true
+            if self.autoplay {
+                if self.pausedForBackground {
+                    self.pausedForBackground = false
+                    if self.isPlaying {
+                        self.play()
+                    }
+                }
+            } else {
+                self.updateIsPlaying()
+            }
+        })
     }
     
     deinit {
+        if let backgroundObserver = self.backgroundObserver {
+            NotificationCenter.default.removeObserver(backgroundObserver)
+        }
+        if let foregroundObserver = self.foregroundObserver {
+            NotificationCenter.default.removeObserver(foregroundObserver)
+        }
         self.disposable.dispose()
         self.fetchDisposable.dispose()
         self.timer.swap(nil)?.invalidate()
@@ -411,13 +453,14 @@ public final class DefaultAnimatedStickerNodeImpl: ASDisplayNode, AnimatedSticke
     }
     
     public func reset() {
+        self.pausedForBackground = false
         self.disposable.set(nil)
         self.fetchDisposable.set(nil)
     }
     
     private func updateIsPlaying() {
         if !self.autoplay {
-            let isPlaying = self.visibility && (self.isDisplaying || self.overrideVisibility)
+            let isPlaying = self.isInForeground && self.visibility && (self.isDisplaying || self.overrideVisibility)
             if self.isPlaying != isPlaying {
                 self.isPlaying = isPlaying
                 if isPlaying {
@@ -457,6 +500,10 @@ public final class DefaultAnimatedStickerNodeImpl: ASDisplayNode, AnimatedSticke
     }
         
     public func play(firstFrame: Bool = false, fromIndex: Int? = nil) {
+        if !firstFrame && self.autoplay && !self.isInForeground {
+            self.pausedForBackground = true
+            return
+        }
         if !firstFrame {
             switch self.playbackMode {
             case .once:
@@ -701,6 +748,7 @@ public final class DefaultAnimatedStickerNodeImpl: ASDisplayNode, AnimatedSticke
     }
     
     public func stop() {
+        self.pausedForBackground = false
         self.isSetUpForPlayback = false
         self.reportedStarted = false
         self.timer.swap(nil)?.invalidate()

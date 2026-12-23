@@ -306,16 +306,17 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             if let message = arguments.message {
                 let author = message.effectiveAuthor
                 let rawTitleString = author.flatMap(EnginePeer.init)?.displayTitle(strings: arguments.strings, displayOrder: arguments.presentationData.nameDisplayOrder) ?? arguments.strings.User_DeletedAccount
-                titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                // Telepath: a stand-in for an invisible name stands out in replies too.
+                titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: author.map({ EnginePeer($0).telepathNameIsFallback }) ?? false)
                 
                 if let forwardInfo = message.forwardInfo {
                     if let author = forwardInfo.author {
                         let rawTitleString = EnginePeer(author).displayTitle(strings: arguments.strings, displayOrder: arguments.presentationData.nameDisplayOrder)
-                        titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                        titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: EnginePeer(author).telepathNameIsFallback)
                     } else if let authorSignature = forwardInfo.authorSignature {
                         // Telepath: "fix invisible name" - a plain-text name is sanitized too.
                         let rawTitleString = telepathSanitizedSignature(authorSignature)
-                        titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                        titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: telepathSignatureIsFallback(authorSignature))
                     }
                 }
                 
@@ -373,7 +374,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
                                 .foregroundColor: titleColor,
                                 NSAttributedString.Key(rawValue: kCTRunDelegateAttributeName as String): runDelegate
                             ]))
-                            rawTitleString.append(NSAttributedString(string: peer.debugDisplayTitle, font: titleFont, textColor: titleColor))
+                            rawTitleString.append(telepathFallbackNameStyled(NSAttributedString(string: peer.debugDisplayTitle, font: titleFont, textColor: titleColor), isFallback: EnginePeer(peer).telepathNameIsFallback)) // Telepath
                             titleString = rawTitleString
                         }
                     }
@@ -386,10 +387,10 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             } else if let replyForward = arguments.replyForward {
                 if let replyAuthorId = replyForward.peerId, let replyAuthor = arguments.parentMessage.peers[replyAuthorId] {
                     let rawTitleString = EnginePeer(replyAuthor).displayTitle(strings: arguments.strings, displayOrder: arguments.presentationData.nameDisplayOrder)
-                    titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                    titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: EnginePeer(replyAuthor).telepathNameIsFallback)
                 } else {
-                    let rawTitleString = replyForward.authorName ?? " "
-                    titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                    let rawTitleString = replyForward.authorName.map(telepathSanitizedSignature) ?? " "
+                    titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: replyForward.authorName.map(telepathSignatureIsFallback) ?? false)
                 }
 
                 textString = NSAttributedString(string: replyForward.quote?.text ?? arguments.presentationData.strings.VoiceOver_ChatList_Message)
@@ -412,7 +413,7 @@ public class ChatMessageReplyInfoNode: ASDisplayNode {
             } else if let story = arguments.story {
                 if let authorPeer = arguments.parentMessage.peers[story.peerId] {
                     let rawTitleString = EnginePeer(authorPeer).displayTitle(strings: arguments.strings, displayOrder: arguments.presentationData.nameDisplayOrder)
-                    titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)
+                    titleString = telepathFallbackNameStyled(NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor), isFallback: EnginePeer(authorPeer).telepathNameIsFallback)
                 } else {
                     let rawTitleString = arguments.strings.User_DeletedAccount
                     titleString = NSAttributedString(string: rawTitleString, font: titleFont, textColor: titleColor)

@@ -1569,6 +1569,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
             }
             switch action {
             case .open:
+                member.telepathNoteJoinDate(accountPeerId: strongSelf.context.account.peerId, peerId: strongSelf.peerId) // Telepath
                 strongSelf.openPeerInfo(peer: member.peer, isMember: true)
             case .promote:
                 strongSelf.performMemberAction(member: member, action: .promote)
@@ -2885,7 +2886,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     // row's chat (`telepathMemberJoinPeerId`) is found in the navigation stack once, and its title is followed.
     private var telepathJoinDateDisposable: Disposable?
     private var telepathMemberJoinPeerId: EnginePeer.Id?
-    private var telepathMemberJoinTitle: String?
+    private var telepathMemberJoinPeer: EnginePeer?
     private var telepathMemberJoinTitleDisposable: Disposable?
     private var telepathMemberJoinRequested = false
 
@@ -4736,7 +4737,7 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
     // Telepath: ask when this account joined the channel shown. A legacy group needs nothing fetched: its participant
     // list, join dates included, is in the cached data.
     private func updateTelepathOwnJoinDate(peer: EnginePeer?) {
-        guard TelepathSettings.showJoinDates, !self.isSettings, case let .channel(channel) = peer, channel.participationStatus == .member else {
+        guard TelepathSettings.showJoinDates, !self.isSettings, case let .channel(channel) = peer, channel.participationStatus == .member, channel.creationDate <= 0 else {
             return
         }
         self.observeTelepathJoinDateStore()
@@ -4759,9 +4760,9 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
                 guard let self, let sourcePeer else {
                     return
                 }
-                let title = sourcePeer.compactDisplayTitle
-                if self.telepathMemberJoinTitle != title {
-                    self.telepathMemberJoinTitle = title
+                let previousPeer = self.telepathMemberJoinPeer
+                self.telepathMemberJoinPeer = sourcePeer
+                if previousPeer?.compactDisplayTitle != sourcePeer.compactDisplayTitle {
                     self.requestLayout(animated: false)
                 }
             })
@@ -4774,15 +4775,12 @@ final class PeerInfoScreenNode: ViewControllerTracingNode, PeerInfoScreenNodePro
         TelepathJoinDateStore.shared.request(context: self.context, peerId: sourcePeerId, participantId: user.id)
     }
     
-    // Telepath: the "Joined «chat»" row's title and date, or nil while either is missing.
-    private var telepathMemberJoined: (title: String, timestamp: Int32)? {
-        guard TelepathSettings.showJoinDates, let sourcePeerId = self.telepathMemberJoinPeerId, let title = self.telepathMemberJoinTitle else {
+    // Telepath: the "Joined «chat»" row, shown with a stand-in for the date while it is asked for.
+    private var telepathMemberJoined: TelepathMemberJoined? {
+        guard TelepathSettings.showJoinDates, let sourcePeer = self.telepathMemberJoinPeer else {
             return nil
         }
-        guard let timestamp = TelepathJoinDateStore.shared.cachedDate(accountPeerId: self.context.account.peerId, peerId: sourcePeerId, participantId: self.peerId) else {
-            return nil
-        }
-        return (title, timestamp)
+        return TelepathMemberJoined(accountPeerId: self.context.account.peerId, sourcePeer: sourcePeer, participantId: self.peerId)
     }
     
     // Telepath: the rows are built from the store's cache during layout, so an answer for this screen relayouts it.

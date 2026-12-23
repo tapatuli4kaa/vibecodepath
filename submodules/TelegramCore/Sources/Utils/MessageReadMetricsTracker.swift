@@ -39,7 +39,6 @@ public final class MessageReadMetricsTracker {
     private static let kMinViewTimeMs: Int = 300
     private static let kUserActivityTimeout: Double = 15.0
     private static let kMaxPhaseDuration: Double = 300.0
-    private static let kHeartbeatInterval: Double = 0.1
 
     /// Monotonic: a step of the wall clock is no time in view.
     private static func now() -> Double {
@@ -91,9 +90,11 @@ public final class MessageReadMetricsTracker {
         /// Adds the time since the last tick; `stop` stops counting until the phase is tracked again.
         mutating func tick(now: Double, lastActivityTime: Double, stop: Bool = false) {
             if let lastTick = self.lastTickTime {
-                self.totalViewTime += now - lastTick
-                if (now - lastActivityTime) < kUserActivityTimeout {
-                    self.activeViewTime += now - lastTick
+                let elapsed = max(0.0, now - lastTick)
+                self.totalViewTime += elapsed
+                let activeEnd = min(now, lastActivityTime + kUserActivityTimeout)
+                if activeEnd > lastTick {
+                    self.activeViewTime += activeEnd - lastTick
                 }
             }
             self.lastTickTime = stop ? nil : now
@@ -135,7 +136,9 @@ public final class MessageReadMetricsTracker {
     private var parked = Set<EngineMessage.Id>()
     private var isActive: Bool = true
     private var lastActivityTime: Double = MessageReadMetricsTracker.now()
-    private var heartbeatTimer: SwiftSignalKit.Timer?
+    // Telepath: one timer for the longest phase's end instead of a tick ten times a second while messages are in view.
+    private var capTimer: SwiftSignalKit.Timer?
+    private var capTimerDeadline: Double?
 
     private let surface: EngineFeedSurface?
 
@@ -144,6 +147,7 @@ public final class MessageReadMetricsTracker {
     }
 
     deinit {
+        self.capTimer?.invalidate()
         self.finalizeAll()
     }
 
@@ -156,8 +160,11 @@ public final class MessageReadMetricsTracker {
     /// Ends every phase now, as the screen going away does, and returns their metrics instead of sending them through
     /// `completedMetrics`: an owner that is going away (a deinit) can no longer receive them there.
     public func endAllPhases() -> [TelegramMessageReadMetric] {
+        self.capTimer?.invalidate()
+        self.capTimer = nil
+        self.capTimerDeadline = nil
         let now = MessageReadMetricsTracker.now()
-        return Array(self.phases.keys).compactMap { self.endPhase(messageId: $0, now: now) }
+        return Array(self.phases.keys).compactMap { self.endPhase(messageId: $0, now: now, rescheduleTimer: false) }
     }
 
     public func updateVisibleMessages(_ entries: [VisibleMessageEntry]) {
@@ -188,16 +195,27 @@ public final class MessageReadMetricsTracker {
                 self.phases[entry.messageId] = TrackingPhase(entry: entry, now: now)
             }
         }
-        self.startHeartbeatIfNeeded()
+        self.rescheduleCapTimer(now: now)
     }
 
     public func reportUserActivity() {
         assert(Queue.mainQueue().isCurrent())
-        self.lastActivityTime = MessageReadMetricsTracker.now()
+        let now = MessageReadMetricsTracker.now()
+        for (messageId, phase) in Array(self.phases) where phase.state == .tracking && (now - phase.phaseStartTime) >= MessageReadMetricsTracker.kMaxPhaseDuration {
+            self.finalizePhase(messageId: messageId, now: now, rescheduleTimer: false)
+            if now - self.lastActivityTime >= MessageReadMetricsTracker.kUserActivityTimeout {
+                self.parked.insert(messageId)
+            } else if let entry = self.visibleEntries.first(where: { $0.messageId == messageId }) {
+                self.phases[messageId] = TrackingPhase(entry: entry, now: now)
+            }
+        }
+        self.settleTrackingPhases(now: now)
+        self.lastActivityTime = now
         if !self.parked.isEmpty {
             self.parked.removeAll()
             self.updateVisibleMessages(self.visibleEntries)
         }
+        self.rescheduleCapTimer(now: now)
     }
 
     /// Inactive (the app left, the screen is hidden or covered): the reads under way end and are sent now. Active
@@ -215,42 +233,48 @@ public final class MessageReadMetricsTracker {
         }
     }
 
-    private func startHeartbeatIfNeeded() {
-        guard self.heartbeatTimer == nil else { return }
-        let hasTrackingPhases = self.phases.values.contains(where: { $0.state == .tracking })
-        guard hasTrackingPhases else { return }
-        let timer = SwiftSignalKit.Timer(timeout: MessageReadMetricsTracker.kHeartbeatInterval, repeat: true, completion: { [weak self] in
-            self?.heartbeatTick()
-        }, queue: Queue.mainQueue())
-        self.heartbeatTimer = timer
-        timer.start()
-    }
-
-    private func stopHeartbeatIfIdle() {
-        let hasTrackingPhases = self.phases.values.contains(where: { $0.state == .tracking })
-        if !hasTrackingPhases {
-            self.heartbeatTimer?.invalidate()
-            self.heartbeatTimer = nil
-        }
-    }
-
-    private func heartbeatTick() {
-        let now = MessageReadMetricsTracker.now()
+    private func settleTrackingPhases(now: Double) {
         for (messageId, phase) in self.phases where phase.state == .tracking {
             var phase = phase
             phase.tick(now: now, lastActivityTime: self.lastActivityTime)
             self.phases[messageId] = phase
-            if (now - phase.phaseStartTime) >= MessageReadMetricsTracker.kMaxPhaseDuration {
-                self.finalizePhase(messageId: messageId, now: now)
-                // Still in view: its next phase starts now if the user is active, else it is parked until the next input.
-                if now - self.lastActivityTime >= MessageReadMetricsTracker.kUserActivityTimeout {
-                    self.parked.insert(messageId)
-                } else if let entry = self.visibleEntries.first(where: { $0.messageId == messageId }) {
-                    self.phases[messageId] = TrackingPhase(entry: entry, now: now)
-                }
+        }
+    }
+
+    private func rescheduleCapTimer(now: Double = MessageReadMetricsTracker.now()) {
+        let earliestDeadline = self.phases.values.filter { $0.state == .tracking }.map { $0.phaseStartTime + MessageReadMetricsTracker.kMaxPhaseDuration }.min()
+        guard let earliestDeadline else {
+            self.capTimer?.invalidate()
+            self.capTimer = nil
+            self.capTimerDeadline = nil
+            return
+        }
+        if let existing = self.capTimerDeadline, self.capTimer != nil, abs(existing - earliestDeadline) < 0.001 {
+            return
+        }
+        self.capTimer?.invalidate()
+        self.capTimerDeadline = earliestDeadline
+        let timer = SwiftSignalKit.Timer(timeout: max(0.0, earliestDeadline - now), repeat: false, completion: { [weak self] in
+            self?.handleCapTimer()
+        }, queue: Queue.mainQueue())
+        self.capTimer = timer
+        timer.start()
+    }
+
+    private func handleCapTimer() {
+        self.capTimer = nil
+        self.capTimerDeadline = nil
+        let now = MessageReadMetricsTracker.now()
+        for (messageId, phase) in Array(self.phases) where phase.state == .tracking && (now - phase.phaseStartTime) >= MessageReadMetricsTracker.kMaxPhaseDuration - 0.001 {
+            self.finalizePhase(messageId: messageId, now: now, rescheduleTimer: false)
+            // Still in view: its next phase starts now if the user is active, else it is parked until the next input.
+            if now - self.lastActivityTime >= MessageReadMetricsTracker.kUserActivityTimeout {
+                self.parked.insert(messageId)
+            } else if let entry = self.visibleEntries.first(where: { $0.messageId == messageId }) {
+                self.phases[messageId] = TrackingPhase(entry: entry, now: now)
             }
         }
-        self.startHeartbeatIfNeeded()
+        self.rescheduleCapTimer(now: now)
     }
 
     private func beginGraceEnd(messageId: EngineMessage.Id, now: Double) {
@@ -264,19 +288,21 @@ public final class MessageReadMetricsTracker {
         phase.graceTimer = timer
         self.phases[messageId] = phase
         timer.start()
-        self.stopHeartbeatIfIdle()
+        self.rescheduleCapTimer(now: now)
     }
 
-    private func endPhase(messageId: EngineMessage.Id, now: Double) -> TelegramMessageReadMetric? {
+    private func endPhase(messageId: EngineMessage.Id, now: Double, rescheduleTimer: Bool = true) -> TelegramMessageReadMetric? {
         guard var phase = self.phases.removeValue(forKey: messageId) else { return nil }
         phase.graceTimer?.invalidate()
         phase.tick(now: now, lastActivityTime: self.lastActivityTime, stop: true)
-        self.stopHeartbeatIfIdle()
+        if rescheduleTimer {
+            self.rescheduleCapTimer(now: now)
+        }
         return phase.buildMetric(surface: self.surface)
     }
 
-    private func finalizePhase(messageId: EngineMessage.Id, now: Double) {
-        if let metric = self.endPhase(messageId: messageId, now: now) {
+    private func finalizePhase(messageId: EngineMessage.Id, now: Double, rescheduleTimer: Bool = true) {
+        if let metric = self.endPhase(messageId: messageId, now: now, rescheduleTimer: rescheduleTimer) {
             self.pipe.putNext(metric)
         }
     }

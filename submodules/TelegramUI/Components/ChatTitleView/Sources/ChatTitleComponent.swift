@@ -506,6 +506,8 @@ public final class ChatTitleComponent: Component {
             var containerFrame: CGRect
         }
         private var expansionLayout: ExpansionLayout?
+        // Telepath: the title is a stand-in for an invisible name, so it is paler.
+        private var telepathTitleIsFallbackName = false
         private var lentExpansionLabels: ChatTitleExpansionLabels?
 
         /// For an expansion (the pill growing into the profile): the title and the status line lent live, each on its own,
@@ -534,7 +536,9 @@ public final class ChatTitleComponent: Component {
             }
             let statusColor = self.subtitleNode.flatMap { chatTitleActivityColor($0.state) } ?? component.theme.chat.inputPanel.inputControlColor
             let titleTintLayers = (titleView as? AnimatedTextComponent.View)?.textTintLayers ?? []
-            let labels = ChatTitleExpansionLabels(title: titleView, titleFrame: layout.titleFrame, titleColor: component.theme.chat.inputPanel.panelControlColor, titleTintLayers: titleTintLayers, status: status, statusFrame: statusFrame, statusColor: statusColor, rest: self.contentContainer, restFrame: self.contentContainer.frame)
+            // Telepath: the expansion leaves the title in this colour, so a stand-in for an invisible name lends its own.
+            let telepathTitleColor = self.telepathTitleIsFallbackName ? telepathFallbackNameColor(component.theme.chat.inputPanel.panelControlColor) : component.theme.chat.inputPanel.panelControlColor
+            let labels = ChatTitleExpansionLabels(title: titleView, titleFrame: layout.titleFrame, titleColor: telepathTitleColor, titleTintLayers: titleTintLayers, status: status, statusFrame: statusFrame, statusColor: statusColor, rest: self.contentContainer, restFrame: self.contentContainer.frame)
             self.lentExpansionLabels = labels
             self.backgroundView?.isHidden = true
             return labels
@@ -1523,6 +1527,7 @@ public final class ChatTitleComponent: Component {
             }
             
             let maxTitleWidth = availableSize.width - titleLeftIconsWidth - titleRightIconsWidth - containerSideInset * 2.0
+            self.telepathTitleIsFallbackName = telepathTitleIsFallbackName // Telepath
             
             let titleSize = self.title.update(
                 transition: transition,

@@ -387,6 +387,16 @@ class ThemeSettingsAppIconItemNode: ListViewItemNode, ItemListItemNode {
                             var name = "Icon"
                             var bordered = true
                             switch icon.name {
+                                // Telepath: its own icons.
+                                case "TelepathBlue":
+                                    name = TelepathStrings(item.strings).appIconBlue
+                                    bordered = false
+                                case "TelepathGreen":
+                                    name = TelepathStrings(item.strings).appIconGreen
+                                    bordered = false
+                                case "TelepathPurple":
+                                    name = TelepathStrings(item.strings).appIconPurple
+                                    bordered = false
                                 case "BlueIcon":
                                     name = item.strings.Appearance_AppIconDefault
                                 case "BlackIcon":

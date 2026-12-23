@@ -1067,11 +1067,10 @@ public final class DrawingView: UIView, UIGestureRecognizerDelegate, UIPencilInt
     }
     
     private var isCleanupTool: Bool {
-        #if DEBUG
+        // Telepath: in every build, not only in debug ones.
         if #available(iOS 17.0, *) {
             return self.tool == .eraser && self.cleanupEnabled
         }
-        #endif
         return false
     }
     

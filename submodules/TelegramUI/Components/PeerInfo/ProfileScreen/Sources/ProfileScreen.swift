@@ -122,7 +122,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
     /// (`telepathMemberJoinPeerId`) is found in the navigation stack once, and its title is followed.
     private var telepathJoinDateDisposable: Disposable?
     private var telepathMemberJoinPeerId: EnginePeer.Id?
-    private var telepathMemberJoinTitle: String?
+    private var telepathMemberJoinPeer: EnginePeer?
     private var telepathMemberJoinTitleDisposable: Disposable?
     private var telepathMemberJoinRequested = false
 
@@ -765,7 +765,7 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         guard TelepathSettings.showJoinDates else {
             return
         }
-        if case let .channel(channel) = data.peer, channel.participationStatus == .member {
+        if case let .channel(channel) = data.peer, channel.participationStatus == .member, channel.creationDate <= 0 {
             self.observeTelepathJoinDateStore()
             TelepathJoinDateStore.shared.request(context: self.context, peerId: channel.id, participantId: self.context.account.peerId)
         }
@@ -788,9 +788,9 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
                 guard let self, let sourcePeer else {
                     return
                 }
-                let title = sourcePeer.compactDisplayTitle
-                if self.telepathMemberJoinTitle != title {
-                    self.telepathMemberJoinTitle = title
+                let previousPeer = self.telepathMemberJoinPeer
+                self.telepathMemberJoinPeer = sourcePeer
+                if previousPeer?.compactDisplayTitle != sourcePeer.compactDisplayTitle {
                     self.relayoutPage()
                 }
             })
@@ -803,16 +803,13 @@ public final class ProfileScreen: ViewControllerComponentContainer, PeerInfoScre
         TelepathJoinDateStore.shared.request(context: self.context, peerId: sourcePeerId, participantId: user.id)
     }
 
-    /// Telepath: the "Joined «chat»" row's chat title and date, or nil while either is missing. The page reads it at
+    /// Telepath: the "Joined «chat»" row, shown with a stand-in for the date while it is asked for. The page reads it at
     /// each layout.
-    var telepathMemberJoined: (title: String, timestamp: Int32)? {
-        guard TelepathSettings.showJoinDates, let sourcePeerId = self.telepathMemberJoinPeerId, let title = self.telepathMemberJoinTitle else {
+    var telepathMemberJoined: TelepathMemberJoined? {
+        guard TelepathSettings.showJoinDates, let sourcePeer = self.telepathMemberJoinPeer else {
             return nil
         }
-        guard let timestamp = TelepathJoinDateStore.shared.cachedDate(accountPeerId: self.context.account.peerId, peerId: sourcePeerId, participantId: self.peerId) else {
-            return nil
-        }
-        return (title, timestamp)
+        return TelepathMemberJoined(accountPeerId: self.context.account.peerId, sourcePeer: sourcePeer, participantId: self.peerId)
     }
 
     /// Telepath: the rows are built from the store's cache during layout, so an answer for this profile lays it out again.

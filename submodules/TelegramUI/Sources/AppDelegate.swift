@@ -625,12 +625,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 CallSessionManagerImplementationVersion(version: version, supportsVideo: supportsVideo)
             },
             appData: self.regularDeviceToken.get() |> map { token in
-                let tokenEnvironment: String
-                #if DEBUG
-                tokenEnvironment = "sandbox"
-                #else
-                tokenEnvironment = "production"
-                #endif
+                // Telepath: by the signing profile, not by the build configuration.
+                let tokenEnvironment: String = telepathPushTokensAreSandbox ? "sandbox" : "production"
                 
                 let data = buildConfig.bundleData(withAppToken: token, tokenType: "apns", tokenEnvironment: tokenEnvironment, signatureDict: signatureDict)
                 if let data = data, let _ = String(data: data, encoding: .utf8) {
@@ -1026,8 +1022,12 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         }, dismissNativeController: {
             self.window?.rootViewController?.dismiss(animated: true, completion: nil)
         }, getAvailableAlternateIcons: {
-            // Telepath ships one app icon for now, so there is nothing to choose from.
-            return []
+            // Telepath: its own icons (`composer_icon_folders` in Telegram/BUILD); the default one is the app's primary.
+            return [
+                PresentationAppIcon(name: "TelepathBlue", imageName: "TelepathIconBlue", isDefault: true),
+                PresentationAppIcon(name: "TelepathGreen", imageName: "TelepathIconGreen"),
+                PresentationAppIcon(name: "TelepathPurple", imageName: "TelepathIconPurple")
+            ]
         }, getAlternateIconName: {
             if #available(iOS 10.3, *) {
                 return application.alternateIconName
@@ -1795,7 +1795,8 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         let _ = self.urlSession(identifier: "\(baseAppBundleId).backroundSession")
         
         var previousReportedMemoryConsumption = 0
-        let _ = Foundation.Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true, block: { _ in
+        // Telepath: every 5 seconds, not twice a second: it only logs the memory use.
+        let _ = Foundation.Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true, block: { _ in
             let value = getMemoryConsumption()
             if abs(value - previousReportedMemoryConsumption) > 1 * 1024 * 1024 {
                 previousReportedMemoryConsumption = value
@@ -2269,6 +2270,14 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
         self.chatReadHold.didBecomeActive()
 
         self.resetBadge()
+        
+        // Telepath: the invisible notifications the extension did not get to remove.
+        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
+            let identifiers = notifications.filter({ $0.request.content.userInfo[telepathHiddenNotificationKey] != nil }).map(\.request.identifier)
+            if !identifiers.isEmpty {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
+            }
+        })
         
         self.maybeCheckForUpdates()
         
@@ -3489,6 +3498,11 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
     @available(iOS 10.0, *)
     func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
         if notification.request.content.userInfo[CallUnlockVideoNotificationState.userInfoKey] != nil {
+            completionHandler([])
+            return
+        }
+        // Telepath: a push with nothing to show (`telepathHiddenNotificationKey`).
+        if notification.request.content.userInfo[telepathHiddenNotificationKey] != nil {
             completionHandler([])
             return
         }

@@ -563,8 +563,14 @@ private struct NotificationContent: CustomStringConvertible {
     
     var isLockedMessage: String?
     
-    init(isLockedMessage: String?) {
+    /// telepath: the push has nothing to show (a read or a deleted message, viewed stories): an invisible notification
+    /// stands in for it (`telepathHiddenNotificationKey`). a content that is merely empty is a failure to read the push,
+    /// and the push is then shown as it came.
+    var isHidden: Bool
+    
+    init(isLockedMessage: String?, isHidden: Bool = false) {
         self.isLockedMessage = isLockedMessage
+        self.isHidden = isHidden
     }
 
     var description: String {
@@ -641,7 +647,32 @@ private struct NotificationContent: CustomStringConvertible {
         return intent
     }
 
-    func generate() -> UNNotificationContent {
+    // telepath: a notification with nothing to see: a zero-width space for the text (the system replaces an empty content
+    // with the server's), no sound, and the passive level, which neither lights the screen up nor shows a banner on it.
+    private func generateHidden() -> UNNotificationContent {
+        let content = UNMutableNotificationContent()
+        content.body = "\u{200B}"
+        content.sound = nil
+        if let badge = self.badge {
+            content.badge = badge as NSNumber
+        }
+        content.userInfo = [telepathHiddenNotificationKey: "1"]
+        if #available(iOS 15.0, *) {
+            content.interruptionLevel = .passive
+            content.relevanceScore = 0.0
+        }
+        return content
+    }
+
+    func generate(original: UNNotificationContent?) -> UNNotificationContent {
+        // telepath: see `isHidden`.
+        if self.isHidden {
+            return self.generateHidden()
+        }
+        if let original, (self.title ?? "").isEmpty, (self.subtitle ?? "").isEmpty, (self.body ?? "").isEmpty, self.sender == nil {
+            return original
+        }
+        
         var content = UNMutableNotificationContent()
         
         //Logger.shared.log("NotificationService", "Generating final content: \(self.description)")
@@ -1069,7 +1100,7 @@ private final class NotificationServiceHandler {
                         if locKeys.contains(where: { TelepathFlags.isMoneyNotificationKey($0) }) {
                             Logger.shared.log("NotificationService \(episode)", "Hidden money notification")
 
-                            let content = NotificationContent(isLockedMessage: nil)
+                            let content = NotificationContent(isLockedMessage: nil, isHidden: true)
                             updateCurrentContent(content)
                             completed()
 
@@ -1214,7 +1245,7 @@ private final class NotificationServiceHandler {
                             action = .logout
                         case "MESSAGE_MUTED":
                             if let peerId = peerId {
-                                action = .poll(peerId: peerId, content: NotificationContent(isLockedMessage: nil), messageId: nil, reportDelivery: false, enableInlineEmoji: false)
+                                action = .poll(peerId: peerId, content: NotificationContent(isLockedMessage: nil, isHidden: true), messageId: nil, reportDelivery: false, enableInlineEmoji: false)
                             }
                         case "MESSAGE_DELETED":
                             if let peerId = peerId {
@@ -1492,6 +1523,10 @@ private final class NotificationServiceHandler {
                                         
                                         CXProvider.reportNewIncomingVoIPPushPayload(voipPayload, completion: { error in
                                             Logger.shared.log("NotificationService \(episode)", "Did report voip notification, error: \(String(describing: error))")
+                                            // telepath: the call screen is up, so the push is hidden; it stays if callkit refused the call.
+                                            if error == nil {
+                                                updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true))
+                                            }
 
                                             completed()
                                         })
@@ -1538,6 +1573,10 @@ private final class NotificationServiceHandler {
                                         
                                         CXProvider.reportNewIncomingVoIPPushPayload(voipPayload, completion: { error in
                                             Logger.shared.log("NotificationService \(episode)", "Did report voip notification, error: \(String(describing: error))")
+                                            // telepath: the call screen is up, so the push is hidden; it stays if callkit refused the call.
+                                            if error == nil {
+                                                updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true))
+                                            }
 
                                             completed()
                                         })
@@ -1559,10 +1598,14 @@ private final class NotificationServiceHandler {
                         case .logout:
                             Logger.shared.log("NotificationService \(episode)", "Will logout")
 
-                            let content = NotificationContent(isLockedMessage: nil)
+                            let content = NotificationContent(isLockedMessage: nil, isHidden: true)
                             updateCurrentContent(content)
                             completed()
                         case let .poll(peerId, initialContent, messageId, reportDelivery, enableInlineEmoji):
+                            // telepath: a muted chat's push stays hidden also when the poll runs out of time.
+                            if initialContent.isHidden {
+                                updateCurrentContent(initialContent)
+                            }
                             Logger.shared.log("NotificationService \(episode)", "Will poll")
                             if let stateManager = strongSelf.stateManager {
                                 let shouldKeepConnection = stateManager.network.shouldKeepConnection
@@ -2052,7 +2095,7 @@ private final class NotificationServiceHandler {
                                                 Logger.shared.log("NotificationService \(episode)", "Updating content to \(content)")
 
                                                 if wasDisplayed {
-                                                    content = NotificationContent(isLockedMessage: nil)
+                                                    content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                                     Logger.shared.log("NotificationService \(episode)", "Was already displayed, skipping content")
                                                 } else if let messageId {
                                                     let _ = (stateManager.postbox.transaction { transaction -> Void in
@@ -2158,7 +2201,7 @@ private final class NotificationServiceHandler {
                                                         case let .idBased(maxIncomingReadId, _, _, _, _):
                                                             if maxIncomingReadId >= messageId.id {
                                                                 Logger.shared.log("NotificationService \(episode)", "maxIncomingReadId: \(maxIncomingReadId), messageId: \(messageId.id), skipping")
-                                                                content = NotificationContent(isLockedMessage: nil)
+                                                                content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                                             } else {
                                                                 Logger.shared.log("NotificationService \(episode)", "maxIncomingReadId: \(maxIncomingReadId), messageId: \(messageId.id), not skipping")
                                                             }
@@ -2472,7 +2515,7 @@ private final class NotificationServiceHandler {
                                             
                                             var content = content
                                             if wasDisplayed {
-                                                content = NotificationContent(isLockedMessage: nil)
+                                                content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                             } else {
                                                 let _ = (stateManager.postbox.transaction { transaction -> Void in
                                                     _internal_setStoryNotificationWasDisplayed(transaction: transaction, id: StoryId(peerId: peerId, id: storyId))
@@ -2537,6 +2580,7 @@ private final class NotificationServiceHandler {
                                 completed()
                             }
                         case let .deleteMessage(ids):
+                            updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true)) // telepath: hidden also if time runs out
                             Logger.shared.log("NotificationService \(episode)", "Will delete messages \(ids)")
                             let mediaBox = stateManager.postbox.mediaBox
                             let _ = (stateManager.postbox.transaction { transaction -> Void in
@@ -2564,7 +2608,7 @@ private final class NotificationServiceHandler {
                                             postbox: stateManager.postbox
                                         )
                                         |> deliverOn(strongSelf.queue)).start(next: { value in
-                                            var content = NotificationContent(isLockedMessage: nil)
+                                            var content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                             if isCurrentAccount {
                                                 content.badge = Int(value.0)
                                             }
@@ -2589,6 +2633,7 @@ private final class NotificationServiceHandler {
                                 })
                             })
                         case let .readReactions(ids):
+                            updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true)) // telepath: hidden also if time runs out
                             Logger.shared.log("NotificationService \(episode)", "Will read reactions \(ids)")
                             UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
                                 var removeIdentifiers: [String] = []
@@ -2606,7 +2651,7 @@ private final class NotificationServiceHandler {
                                 }
                                 
                                 let completeRemoval: () -> Void = {
-                                    let content = NotificationContent(isLockedMessage: nil)
+                                    let content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                     Logger.shared.log("NotificationService \(episode)", "Updating content to \(content)")
                                     
                                     updateCurrentContent(content)
@@ -2625,6 +2670,7 @@ private final class NotificationServiceHandler {
                                 }
                             })
                         case let .readMessage(id):
+                            updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true)) // telepath: hidden also if time runs out
                             Logger.shared.log("NotificationService \(episode)", "Will read message \(id)")
                             let _ = (stateManager.postbox.transaction { transaction -> Void in
                                 transaction.applyIncomingReadMaxId(id)
@@ -2658,7 +2704,7 @@ private final class NotificationServiceHandler {
                                             postbox: stateManager.postbox
                                         )
                                         |> deliverOn(strongSelf.queue)).start(next: { value in
-                                            var content = NotificationContent(isLockedMessage: nil)
+                                            var content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                             if isCurrentAccount {
                                                 content.badge = Int(value.0)
                                             }
@@ -2684,6 +2730,7 @@ private final class NotificationServiceHandler {
                                 })
                             })
                         case let .readStories(peerId, maxId):
+                            updateCurrentContent(NotificationContent(isLockedMessage: nil, isHidden: true)) // telepath: hidden also if time runs out
                             Logger.shared.log("NotificationService \(episode)", "Will read stories peerId: \(peerId) maxId: \(maxId)")
                             let _ = (stateManager.postbox.transaction { transaction -> Void in
                             }
@@ -2699,7 +2746,7 @@ private final class NotificationServiceHandler {
                                     }
 
                                     let completeRemoval: () -> Void = {
-                                        let content = NotificationContent(isLockedMessage: nil)
+                                        let content = NotificationContent(isLockedMessage: nil, isHidden: true)
                                         updateCurrentContent(content)
                                         
                                         completed()
@@ -2718,7 +2765,7 @@ private final class NotificationServiceHandler {
                             })
                         }
                     } else {
-                        let content = NotificationContent(isLockedMessage: nil)
+                        let content = NotificationContent(isLockedMessage: nil, isHidden: true)
                         updateCurrentContent(content)
 
                         completed()
@@ -2752,9 +2799,40 @@ final class NotificationService: UNNotificationServiceExtension {
     private let content = Atomic<NotificationContent?>(value: nil)
     private var contentHandler: ((UNNotificationContent) -> Void)?
     private var episode: String?
+    private var requestIdentifier: String? // telepath
     
     override init() {
         super.init()
+    }
+    
+    // telepath: hands the content over; an invisible one (`NotificationContent.isHidden`) is taken out of the notification
+    // center as soon as the system has put it there.
+    private func telepathDeliver(_ content: NotificationContent, handler: (UNNotificationContent) -> Void) {
+        handler(content.generate(original: self.initialContent))
+        
+        guard content.isHidden, let requestIdentifier = self.requestIdentifier else {
+            return
+        }
+        // the system may suspend the extension once the content is handed over; this asks it to wait.
+        ProcessInfo.processInfo.performExpiringActivity(withReason: "telepath-hidden-notification", using: { expired in
+            if expired {
+                return
+            }
+            for _ in 0 ..< 3 {
+                Thread.sleep(forTimeInterval: 0.5)
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: [requestIdentifier])
+            }
+        })
+    }
+    
+    // telepath: the invisible notifications an earlier run did not get to remove.
+    private func telepathRemoveHiddenNotifications() {
+        UNUserNotificationCenter.current().getDeliveredNotifications(completionHandler: { notifications in
+            let identifiers = notifications.filter({ $0.request.content.userInfo[telepathHiddenNotificationKey] != nil }).map(\.request.identifier)
+            if !identifiers.isEmpty {
+                UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: identifiers)
+            }
+        })
     }
     
     override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) {
@@ -2763,6 +2841,8 @@ final class NotificationService: UNNotificationServiceExtension {
         
         self.initialContent = request.content
         self.contentHandler = contentHandler
+        self.requestIdentifier = request.identifier
+        self.telepathRemoveHiddenNotifications()
 
         self.impl = nil
 
@@ -2787,7 +2867,7 @@ final class NotificationService: UNNotificationServiceExtension {
                         strongSelf.contentHandler = nil
                         
                         if let content = content.with({ $0 }) {
-                            contentHandler(content.generate())
+                            strongSelf.telepathDeliver(content, handler: contentHandler)
                         } else if let initialContent = strongSelf.initialContent {
                             contentHandler(initialContent)
                         }
@@ -2814,7 +2894,7 @@ final class NotificationService: UNNotificationServiceExtension {
             Logger.shared.log("NotificationService \(self.episode ?? "???")", "Completing due to serviceExtensionTimeWillExpire")
             
             if let content = self.content.with({ $0 }) {
-                contentHandler(content.generate())
+                self.telepathDeliver(content, handler: contentHandler)
             } else if let initialContent = self.initialContent {
                 contentHandler(initialContent)
             }

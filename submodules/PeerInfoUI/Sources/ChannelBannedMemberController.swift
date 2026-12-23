@@ -82,8 +82,7 @@ private enum ChannelBannedMemberEntryStableId: Hashable {
 }
 
 private enum ChannelBannedMemberEntry: ItemListNodeEntry {
-    // Telepath: the last value is the member's join date line (`telepathParticipantJoinedText`).
-    case info(PresentationTheme, PresentationStrings, PresentationDateTimeFormat, EnginePeer, EnginePeer.Presence?, String?)
+    case info(PresentationTheme, PresentationStrings, PresentationDateTimeFormat, EnginePeer, EnginePeer.Presence?)
     case rightsHeader(PresentationTheme, String)
     case rightItem(PresentationTheme, Int, String, TelegramChatBannedRightsFlags, Bool, Bool, [SubPermission], Bool)
     case timeout(PresentationTheme, String, String)
@@ -136,11 +135,8 @@ private enum ChannelBannedMemberEntry: ItemListNodeEntry {
     
     static func ==(lhs: ChannelBannedMemberEntry, rhs: ChannelBannedMemberEntry) -> Bool {
         switch lhs {
-            case let .info(lhsTheme, lhsStrings, lhsDateTimeFormat, lhsPeer, lhsPresence, lhsJoined):
-                if case let .info(rhsTheme, rhsStrings, rhsDateTimeFormat, rhsPeer, rhsPresence, rhsJoined) = rhs {
-                    if lhsJoined != rhsJoined {
-                        return false
-                    }
+            case let .info(lhsTheme, lhsStrings, lhsDateTimeFormat, lhsPeer, lhsPresence):
+                if case let .info(rhsTheme, rhsStrings, rhsDateTimeFormat, rhsPeer, rhsPresence) = rhs {
                     if lhsTheme !== rhsTheme {
                         return false
                     }
@@ -324,10 +320,8 @@ private enum ChannelBannedMemberEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! ChannelBannedMemberControllerArguments
         switch self {
-            case let .info(_, _, dateTimeFormat, peer, presence, telepathJoined):
-                // Telepath: with a known join date, the username and the date instead of the presence line.
-                let label = telepathJoined.flatMap { telepathParticipantInfoLabel(peer: peer, joinedText: $0) }
-                return ItemListAvatarAndNameInfoItem(itemContext: .accountContext(arguments.context), presentationData: presentationData, systemStyle: .glass, dateTimeFormat: dateTimeFormat, mode: .generic, peer: peer, presence: presence, label: label, memberCount: nil, state: ItemListAvatarAndNameInfoItemState(), sectionId: self.section, style: .blocks(withTopInset: true, withExtendedBottomInset: false), editingNameUpdated: { _ in
+            case let .info(_, _, dateTimeFormat, peer, presence):
+                return ItemListAvatarAndNameInfoItem(itemContext: .accountContext(arguments.context), presentationData: presentationData, systemStyle: .glass, dateTimeFormat: dateTimeFormat, mode: .generic, peer: peer, presence: presence, memberCount: nil, state: ItemListAvatarAndNameInfoItemState(), sectionId: self.section, style: .blocks(withTopInset: true, withExtendedBottomInset: false), editingNameUpdated: { _ in
                 }, avatarTapped: {
                 }, action: {
                     arguments.openPeer()
@@ -450,7 +444,7 @@ private func channelBannedMemberControllerEntries(presentationData: Presentation
     var entries: [ChannelBannedMemberEntry] = []
     
     if case let .channel(channel) = channelPeer, let defaultBannedRights = channel.defaultBannedRights, let member = memberPeer {
-        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, member, memberPresence, telepathParticipantJoinedText(participant: initialParticipant, channelPeer: channelPeer, presentationData: presentationData)))
+        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, member, memberPresence))
             
         let currentRightsFlags: TelegramChatBannedRightsFlags
         if let updatedFlags = state.updatedFlags {
@@ -527,7 +521,7 @@ private func channelBannedMemberControllerEntries(presentationData: Presentation
     } else if case let .legacyGroup(group) = channelPeer, let member = memberPeer {
         let defaultBannedRightsFlags = group.defaultBannedRights?.flags ?? []
         
-        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, member, memberPresence, telepathParticipantJoinedText(participant: initialParticipant, channelPeer: channelPeer, presentationData: presentationData)))
+        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, member, memberPresence))
         
         let currentRightsFlags: TelegramChatBannedRightsFlags
         if let updatedFlags = state.updatedFlags {

@@ -135,7 +135,7 @@ public func profileRowInteraction(_ row: ProfileInfoRow, context: ProfileRowCont
     case let .peerId(id):
         // Telepath: a tap does nothing; the long-press menu copies the ID.
         return ProfileRowInteraction(tap: .none, menu: [menuItem(.copyPeerId, .copyPeerId(id))])
-    case let .telepathJoined(date), let .telepathMemberJoined(_, date):
+    case let .telepathJoined(_, date), let .telepathMemberJoined(_, _, date):
         // Telepath: as the ID row: a tap does nothing; the long-press menu copies the date.
         return ProfileRowInteraction(tap: .none, menu: [menuItem(.copyPeerId, .copyPeerId(date))])
     case let .telepathDataCenter(_, copyText):

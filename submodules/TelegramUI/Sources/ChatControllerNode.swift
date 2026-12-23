@@ -1644,11 +1644,8 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
         
         let isSecret = self.chatPresentationInterfaceState.copyProtectionEnabled || self.chatLocation.peerId?.namespace == Namespaces.Peer.SecretChat || self.chatLocation.peerId?.isVerificationCodes == true
         if self.historyNodeContainer.isSecret != isSecret {
-            #if DEBUG
-            self.historyNodeContainer.isSecret = false
-            #else
+            // Telepath: in every build; upstream left protected chats open to screenshots in debug builds.
             self.historyNodeContainer.isSecret = isSecret
-            #endif
             setLayerDisableScreenshots(self.titleAccessoryPanelContainer.layer, isSecret)
         }
 

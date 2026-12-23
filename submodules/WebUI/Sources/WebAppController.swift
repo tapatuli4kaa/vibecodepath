@@ -513,6 +513,9 @@ public final class WebAppController: ViewController, AttachmentContainable {
             if self.motionManager.isGyroActive {
                 self.motionManager.stopGyroUpdates()
             }
+            if self.motionManager.isDeviceMotionActive {
+                self.motionManager.stopDeviceMotionUpdates()
+            }
         }
         
         override func didLoad() {
@@ -2881,6 +2884,49 @@ public final class WebAppController: ViewController, AttachmentContainable {
         
         private let motionManager = CMMotionManager()
         private var isAccelerometerActive = false
+        private var accelerometerRefreshRate: Double?
+        private var isGyroscopeRefreshRate: Double?
+        private var deviceOrientationRefreshRate: Double?
+        private var deviceOrientationAbsolute = false
+        // Telepath: hardware sensor updates are suspended while the web app is minimized —
+        // the desired-state flags above stay untouched so the sensors resume on restore.
+        private var sensorsSuspended = false
+
+        fileprivate func setSensorsSuspended(_ suspended: Bool) {
+            guard self.sensorsSuspended != suspended else {
+                return
+            }
+            self.sensorsSuspended = suspended
+            if suspended {
+                if self.motionManager.isAccelerometerActive {
+                    self.motionManager.stopAccelerometerUpdates()
+                }
+                if self.motionManager.isGyroActive {
+                    self.motionManager.stopGyroUpdates()
+                }
+                if self.motionManager.isDeviceMotionActive {
+                    self.motionManager.stopDeviceMotionUpdates()
+                }
+            } else {
+                if self.isAccelerometerActive {
+                    let rate = self.accelerometerRefreshRate
+                    self.isAccelerometerActive = false
+                    self.setIsAccelerometerActive(true, refreshRate: rate)
+                }
+                if self.isGyroscopeActive {
+                    let rate = self.isGyroscopeRefreshRate
+                    self.isGyroscopeActive = false
+                    self.setIsGyroscopeActive(true, refreshRate: rate)
+                }
+                if self.isDeviceOrientationActive {
+                    let rate = self.deviceOrientationRefreshRate
+                    let absolute = self.deviceOrientationAbsolute
+                    self.isDeviceOrientationActive = false
+                    self.setIsDeviceOrientationActive(true, refreshRate: rate, absolute: absolute)
+                }
+            }
+        }
+
         fileprivate func setIsAccelerometerActive(_ isActive: Bool, refreshRate: Double? = nil) {
             guard self.motionManager.isAccelerometerAvailable else {
                 let data: JSON = [
@@ -2894,8 +2940,12 @@ public final class WebAppController: ViewController, AttachmentContainable {
             }
             self.isAccelerometerActive = isActive
             if isActive {
+                self.accelerometerRefreshRate = refreshRate
                 self.webView?.sendEvent(name: "accelerometer_started", data: nil)
-                
+
+                if self.sensorsSuspended {
+                    return
+                }
                 if let refreshRate {
                     self.motionManager.accelerometerUpdateInterval = refreshRate * 0.001
                 } else {
@@ -2935,8 +2985,13 @@ public final class WebAppController: ViewController, AttachmentContainable {
             }
             self.isDeviceOrientationActive = isActive
             if isActive {
+                self.deviceOrientationRefreshRate = refreshRate
+                self.deviceOrientationAbsolute = absolute
                 self.webView?.sendEvent(name: "device_orientation_started", data: nil)
-                
+
+                if self.sensorsSuspended {
+                    return
+                }
                 if let refreshRate {
                     self.motionManager.deviceMotionUpdateInterval = refreshRate * 0.001
                 } else {
@@ -3006,8 +3061,12 @@ public final class WebAppController: ViewController, AttachmentContainable {
             }
             self.isGyroscopeActive = isActive
             if isActive {
+                self.isGyroscopeRefreshRate = refreshRate
                 self.webView?.sendEvent(name: "gyroscope_started", data: nil)
-                
+
+                if self.sensorsSuspended {
+                    return
+                }
                 if let refreshRate {
                     self.motionManager.gyroUpdateInterval = refreshRate * 0.001
                 } else {
@@ -4560,6 +4619,7 @@ public final class WebAppController: ViewController, AttachmentContainable {
                     self.requestLayout(transition: .immediate)
                     self.controllerNode.webView?.setNeedsLayout()
                 }
+                self.controllerNode.setSensorsSuspended(self.isMinimized)
                 
                 let data: JSON = [
                     "is_visible": !self.isMinimized,

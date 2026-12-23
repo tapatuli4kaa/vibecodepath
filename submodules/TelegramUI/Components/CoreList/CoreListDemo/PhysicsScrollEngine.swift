@@ -1929,10 +1929,14 @@ public final class PhysicsScrollEngine: NSObject, ScrollEngine {
     @available(iOS 15.0, *)
     private func maxRefreshRange() -> CAFrameRateRange? {
         guard Self.pinsMaximumRefreshRate else { return nil }
-        // Telepath: low power mode caps the rate on purpose; a pinned range there only fights the system.
-        if ProcessInfo.processInfo.isLowPowerModeEnabled { return nil }
         let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
         guard maxFps > 61 else { return nil }   // no-op on ≤60Hz (incl. Simulator)
+        // Telepath: a steady 60 hz while the phone saves power or is hot, as `TelepathPowerState` does elsewhere (this
+        // module does not import Display): the full rate then drops frames unevenly.
+        let thermalState = ProcessInfo.processInfo.thermalState
+        if ProcessInfo.processInfo.isLowPowerModeEnabled || thermalState == .serious || thermalState == .critical {
+            return CAFrameRateRange(minimum: 60.0, maximum: 60.0, preferred: 60.0)
+        }
         return CAFrameRateRange(minimum: maxFps, maximum: maxFps, preferred: maxFps)
     }
 

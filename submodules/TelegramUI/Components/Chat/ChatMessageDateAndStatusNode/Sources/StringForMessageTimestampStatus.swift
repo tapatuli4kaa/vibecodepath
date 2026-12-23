@@ -64,12 +64,23 @@ private func monthAtIndex(_ index: Int, strings: PresentationStrings) -> String 
 /// Who a message is signed by where its time is shown: a post's signature or author, a business bot's title. Without
 /// bubbles the message's context menu shows it instead (spec 5.9).
 public func messageTimestampStatusAuthorTitle(context: AccountContext, message: EngineMessage, strings: PresentationStrings, nameDisplayOrder: PresentationPersonNameOrder) -> String? {
+    return telepathMessageTimestampStatusAuthor(context: context, message: message, strings: strings, nameDisplayOrder: nameDisplayOrder)?.title
+}
+
+// Telepath: around an author's name that is a stand-in for an invisible one, in a message's time string ("name, 12:30").
+// it draws nothing; the time's node takes it out and draws what is between in the look of such names.
+let telepathFallbackAuthorMarker = "\u{2063}"
+
+// Telepath: the title, and whether it is a stand-in for an invisible name.
+private func telepathMessageTimestampStatusAuthor(context: AccountContext, message: EngineMessage, strings: PresentationStrings, nameDisplayOrder: PresentationPersonNameOrder) -> (title: String, isFallback: Bool)? {
     var authorTitle: String?
+    var authorIsFallback = false
     if let author = message.author, case .user = author {
         if let peer = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = peer.info {
             if let channel = message.peers[message.id.peerId] as? TelegramChannel, case let .broadcast(info) = channel.info, message.author?.id != channel.id, info.flags.contains(.messagesShouldHaveProfiles) {
             } else {
                 authorTitle = author.displayTitle(strings: strings, displayOrder: nameDisplayOrder)
+                authorIsFallback = author.telepathNameIsFallback
             }
         } else if let forwardInfo = message.forwardInfo, forwardInfo.sourceMessageId?.peerId.namespace == Namespaces.Peer.CloudChannel {
             authorTitle = forwardInfo.authorSignature
@@ -115,7 +126,7 @@ public func messageTimestampStatusAuthorTitle(context: AccountContext, message: 
         }
     }
     // Telepath: "fix invisible name" - a plain-text name is sanitized too.
-    return authorTitle.map(telepathSanitizedSignature)
+    return authorTitle.map { (title: telepathSanitizedSignature($0), isFallback: authorIsFallback || telepathSignatureIsFallback($0)) }
 }
 
 public func stringForMessageTimestampStatus(
@@ -242,7 +253,10 @@ public func stringForMessageTimestampStatus(
         dateText = strings.Message_ImportedDateFormat(dateStringForDay(strings: strings, dateTimeFormat: dateTimeFormat, timestamp: forwardInfo.date), stringForMessageTimestamp(timestamp: forwardInfo.date, dateTimeFormat: dateTimeFormat, withSeconds: showsTimestampSeconds(in: .bubbles)), dateText).string // Telepath: seconds as in bubbles
     }
     
-    var authorTitle = messageTimestampStatusAuthorTitle(context: context, message: message, strings: strings, nameDisplayOrder: nameDisplayOrder)
+    // Telepath: a stand-in for an invisible name is marked, so that it is drawn in its own look.
+    var authorTitle = telepathMessageTimestampStatusAuthor(context: context, message: message, strings: strings, nameDisplayOrder: nameDisplayOrder).flatMap { author -> String? in
+        return author.isFallback ? telepathFallbackAuthorMarker + author.title + telepathFallbackAuthorMarker : author.title
+    }
     if (Namespaces.Message.allEphemeral.contains(message.id.namespace) || Namespaces.Message.allWelcomeMessages.contains(message.id.namespace)), let channel = message.peers[message.id.peerId] as? TelegramChannel, case .broadcast = channel.info {
         authorTitle = nil
     }

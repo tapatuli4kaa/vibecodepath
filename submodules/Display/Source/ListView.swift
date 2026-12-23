@@ -239,6 +239,13 @@ private func cancelContextGestures(view: UIView) {
     }
 }
 
+/// Telepath: the screen's full rate, or a steady 60 hz while the phone saves power or is hot.
+@available(iOS 15.0, *)
+private func telepathListAnimationFrameRateRange() -> CAFrameRateRange {
+    let maxFps = Float(UIScreen.main.maximumFramesPerSecond)
+    return ProMotionRefreshRateLease.pinnedFrameRateRange() ?? CAFrameRateRange(minimum: maxFps, maximum: maxFps, preferred: maxFps)
+}
+
 open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestureRecognizerDelegate {
     public struct ScrollingIndicatorState {
         public struct Item {
@@ -3793,7 +3800,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             springAnimation.isAdditive = true
                             springAnimation.fillMode = CAMediaTimingFillMode.forwards
                             if #available(iOS 15.0, *) {
-                                springAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                springAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                             }
                             
                             let k = Float(UIView.animationDurationFactor())
@@ -3833,7 +3840,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             basicAnimation.isRemovedOnCompletion = true
                             basicAnimation.isAdditive = true
                             if #available(iOS 15.0, *) {
-                                basicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                basicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                             }
 
                             let reverseBasicAnimation = CABasicAnimation(keyPath: "sublayerTransform")
@@ -3844,7 +3851,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                             reverseBasicAnimation.isRemovedOnCompletion = true
                             reverseBasicAnimation.isAdditive = true
                             if #available(iOS 15.0, *) {
-                                reverseBasicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                reverseBasicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                             }
 
                             animation = basicAnimation
@@ -3861,7 +3868,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                                 basicAnimation.isRemovedOnCompletion = true
                                 basicAnimation.isAdditive = true
                                 if #available(iOS 15.0, *) {
-                                    basicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                    basicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                                 }
                                 
                                 let reverseBasicAnimation = CABasicAnimation(keyPath: "sublayerTransform")
@@ -3872,7 +3879,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                                 reverseBasicAnimation.isRemovedOnCompletion = true
                                 reverseBasicAnimation.isAdditive = true
                                 if #available(iOS 15.0, *) {
-                                    reverseBasicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                    reverseBasicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                                 }
                                 
                                 animation = basicAnimation
@@ -3889,7 +3896,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                                 basicAnimation.isRemovedOnCompletion = true
                                 basicAnimation.isAdditive = true
                                 if #available(iOS 15.0, *) {
-                                    basicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                    basicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                                 }
                                 
                                 let reverseBasicAnimation = CABasicAnimation(keyPath: "sublayerTransform")
@@ -3900,7 +3907,7 @@ open class ListViewImpl: ASDisplayNode, ListView, ASScrollViewDelegate, ASGestur
                                 reverseBasicAnimation.isRemovedOnCompletion = true
                                 reverseBasicAnimation.isAdditive = true
                                 if #available(iOS 15.0, *) {
-                                    reverseBasicAnimation.preferredFrameRateRange = CAFrameRateRange(minimum: Float(UIScreen.main.maximumFramesPerSecond), maximum: Float(UIScreen.main.maximumFramesPerSecond), preferred: Float(UIScreen.main.maximumFramesPerSecond))
+                                    reverseBasicAnimation.preferredFrameRateRange = telepathListAnimationFrameRateRange()
                                 }
                                 
                                 animation = basicAnimation

@@ -34,6 +34,14 @@ private let telepathPreservedNameScalars: Set<UInt32> = [
 ]
 
 private func telepathIsStrippedNameScalar(_ scalar: Unicode.Scalar) -> Bool {
+    // Latin and cyrillic letters, digits and punctuation: every name goes through here on each layout, and nothing in
+    // these ranges is ever stripped (0xAD, the soft hyphen, is).
+    switch scalar.value {
+    case 0x20 ... 0x7E, 0xA0 ... 0xAC, 0xAE ... 0x02FF, 0x0400 ... 0x052F:
+        return false
+    default:
+        break
+    }
     if telepathPreservedNameScalars.contains(scalar.value) {
         return false
     }
@@ -134,6 +142,11 @@ public func telepathSanitizedTitleOrFallback(_ title: String, username: String?,
 /// imported message's author): same rule as a title.
 public func telepathSanitizedSignature(_ signature: String) -> String {
     return telepathSanitizedTitleOrFallback(signature, username: nil)
+}
+
+/// Whether `telepathSanitizedSignature` answers for this name with a stand-in, which is drawn so that it stands out.
+public func telepathSignatureIsFallback(_ signature: String) -> Bool {
+    return TelepathFlags.fixInvisibleName && !signature.isEmpty && telepathSanitizedDisplayName(signature).isEmpty
 }
 
 /// The display name of a raw Postbox peer, sanitized as `EnginePeer.displayTitle` is; `Peer.debugDisplayTitle` answers

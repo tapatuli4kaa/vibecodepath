@@ -5,6 +5,7 @@ import Display
 import AccountContext
 import TelegramPresentationData
 import TelegramStringFormatting
+import LocalizedPeerData
 
 // Telepath: when somebody joined a channel or group, for the join-date profile rows.
 // It lives here, in PeerInfoData, so that both the classic profile (PeerInfoScreen)
@@ -14,9 +15,9 @@ import TelegramStringFormatting
 // opened from inside a group or channel asks about that member's. A join date lives on the membership, not on the
 // peer, so a channel takes a `channels.getParticipant`; a legacy group has it in its cached participant list.
 //
-// The answer never changes while the membership lasts, so it is kept for the lifetime of the process and each
-// (account, peer, participant) triple is asked about once. The account is part of the key: two accounts in the same
-// channel joined it on different days.
+// The answer never changes while the membership lasts, so it is kept between launches: a date once known shows at once,
+// and each (account, peer, participant) triple is asked about once per launch, to notice a membership begun anew. The
+// account is part of the key: two accounts in the same channel joined it on different days.
 public final class TelepathJoinDateStore {
     public static let shared = TelepathJoinDateStore()
 
@@ -29,6 +30,14 @@ public final class TelepathJoinDateStore {
     private let lock = NSLock()
     private var cache: [Key: Int32] = [:]
     private var pending: Set<Key> = []
+    /// asked about in this launch and answered with a date.
+    private var confirmed: Set<Key> = []
+    /// asked about in this launch and known to have no date (the owner, not a member), or the request failed.
+    private var withoutDate: Set<Key> = []
+
+    private static let storageKey = "telepathJoinDates"
+    /// dates kept between launches; past it the store starts over, since they only save a request.
+    private static let storedLimit = 1000
 
     private let updatedPipe = ValuePipe<Key>()
     public var updated: Signal<Key, NoError> {
@@ -36,6 +45,55 @@ public final class TelepathJoinDateStore {
     }
 
     private init() {
+        let stored = UserDefaults.standard.dictionary(forKey: TelepathJoinDateStore.storageKey) ?? [:]
+        for (string, value) in stored {
+            let ids = string.split(separator: ":").compactMap { Int64($0) }
+            guard ids.count == 3, let date = value as? Int else {
+                continue
+            }
+            self.cache[Key(accountPeerId: EnginePeer.Id(ids[0]), peerId: EnginePeer.Id(ids[1]), participantId: EnginePeer.Id(ids[2]))] = Int32(clamping: date)
+        }
+    }
+
+    /// under the lock.
+    private func store() {
+        if self.cache.count > TelepathJoinDateStore.storedLimit {
+            self.cache = self.cache.filter { self.confirmed.contains($0.key) }
+        }
+        var stored: [String: Int] = [:]
+        for (key, date) in self.cache {
+            stored["\(key.accountPeerId.toInt64()):\(key.peerId.toInt64()):\(key.participantId.toInt64())"] = Int(date)
+        }
+        UserDefaults.standard.set(stored, forKey: TelepathJoinDateStore.storageKey)
+    }
+
+    /// Whether a date is being asked for, so a profile can show its row at once with a stand-in for the date.
+    public func isLoading(accountPeerId: EnginePeer.Id, peerId: EnginePeer.Id, participantId: EnginePeer.Id) -> Bool {
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        let key = Key(accountPeerId: accountPeerId, peerId: peerId, participantId: participantId)
+        return self.pending.contains(key) && !self.withoutDate.contains(key)
+    }
+
+    /// A member of a list whose profile opens: the list has the date already (nil: the owner, who has none).
+    public func note(accountPeerId: EnginePeer.Id, peerId: EnginePeer.Id, participantId: EnginePeer.Id, date: Int32?) {
+        let key = Key(accountPeerId: accountPeerId, peerId: peerId, participantId: participantId)
+        self.lock.lock()
+        defer {
+            self.lock.unlock()
+        }
+        if let date, date > 0 {
+            self.confirmed.insert(key)
+            self.withoutDate.remove(key)
+            if self.cache[key] != date {
+                self.cache[key] = date
+                self.store()
+            }
+        } else {
+            self.withoutDate.insert(key)
+        }
     }
 
     public func cachedDate(accountPeerId: EnginePeer.Id, peerId: EnginePeer.Id, participantId: EnginePeer.Id) -> Int32? {
@@ -50,7 +108,7 @@ public final class TelepathJoinDateStore {
         let key = Key(accountPeerId: context.account.peerId, peerId: peerId, participantId: participantId)
 
         self.lock.lock()
-        if self.cache[key] != nil || self.pending.contains(key) {
+        if self.confirmed.contains(key) || self.pending.contains(key) {
             self.lock.unlock()
             return
         }
@@ -63,17 +121,22 @@ public final class TelepathJoinDateStore {
             guard let self else {
                 return
             }
-            // A nil date means not a member, or a failed request. It is left uncached, so opening the profile again
-            // asks once more rather than settling on "no date".
+            // A nil date means the owner, not a member, or a failed request: opening the profile again asks once more. A
+            // date known from before stays.
             self.lock.lock()
             self.pending.remove(key)
-            if let date {
-                self.cache[key] = date
+            if let date, date > 0 {
+                self.confirmed.insert(key)
+                self.withoutDate.remove(key)
+                if self.cache[key] != date {
+                    self.cache[key] = date
+                    self.store()
+                }
+            } else {
+                self.withoutDate.insert(key)
             }
             self.lock.unlock()
-            if date != nil {
-                self.updatedPipe.putNext(key)
-            }
+            self.updatedPipe.putNext(key)
         })
     }
 
@@ -130,8 +193,12 @@ public final class TelepathJoinDateStore {
 public func telepathOwnJoinedTimestamp(data: PeerInfoScreenData, accountPeerId: EnginePeer.Id) -> Int32? {
     switch data.peer {
     case let .channel(channel):
-        guard channel.participationStatus == .member else {
+        guard channel.participationStatus == .member, !channel.flags.contains(.isCreator) else {
             return nil
+        }
+        // for a member who is not the owner the server puts their own join date here, so nothing has to be asked for.
+        if channel.creationDate > 0 {
+            return channel.creationDate
         }
         return TelepathJoinDateStore.shared.cachedDate(accountPeerId: accountPeerId, peerId: channel.id, participantId: accountPeerId)
     case let .legacyGroup(group):
@@ -153,6 +220,39 @@ public func telepathOwnJoinedTimestamp(data: PeerInfoScreenData, accountPeerId: 
     default:
         return nil
     }
+}
+
+/// Telepath: the "joined «chat»" row of a member's profile. `timestamp` is nil while the date is being asked for.
+public struct TelepathMemberJoined {
+    public let title: String
+    public let isChannel: Bool
+    public let timestamp: Int32?
+
+    /// nil when there is no date to show and none is coming.
+    public init?(accountPeerId: EnginePeer.Id, sourcePeer: EnginePeer, participantId: EnginePeer.Id) {
+        let timestamp = TelepathJoinDateStore.shared.cachedDate(accountPeerId: accountPeerId, peerId: sourcePeer.id, participantId: participantId)
+        if timestamp == nil && !TelepathJoinDateStore.shared.isLoading(accountPeerId: accountPeerId, peerId: sourcePeer.id, participantId: participantId) {
+            return nil
+        }
+        self.title = sourcePeer.compactDisplayTitle
+        self.isChannel = telepathIsBroadcastChannel(sourcePeer)
+        self.timestamp = timestamp
+    }
+
+    public func dateString(dateTimeFormat: PresentationDateTimeFormat) -> String {
+        guard let timestamp = self.timestamp else {
+            return "…"
+        }
+        return telepathJoinDateString(timestamp: timestamp, dateTimeFormat: dateTimeFormat)
+    }
+}
+
+/// Telepath: one subscribes to a channel and joins a group.
+public func telepathIsBroadcastChannel(_ peer: EnginePeer?) -> Bool {
+    if case let .channel(channel) = peer, case .broadcast = channel.info {
+        return true
+    }
+    return false
 }
 
 // Telepath: a join date in the profile, all in numbers and with seconds, on the device's 12- or 24-hour clock

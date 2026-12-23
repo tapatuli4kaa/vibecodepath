@@ -1280,8 +1280,13 @@ extension PeerInfoScreenNode {
                     }
                 }
                 
-                // Telepath: chat export, first in the menu; not for a secret chat, whose history is not on the server.
-                if TelepathFlags.chatExport, let exportPeerId = strongSelf.chatLocation.peerId ?? data.peer?.id, exportPeerId.namespace != Namespaces.Peer.SecretChat {
+                // Telepath: chat export, first in the menu; not for a secret chat, whose history is not on the server, nor
+                // for a chat whose content is protected from saving.
+                var telepathIsContentProtected = peer.isCopyProtectionEnabled
+                if let cachedUserData = data.cachedData as? CachedUserData, cachedUserData.flags.contains(.copyProtectionEnabled) || cachedUserData.flags.contains(.myCopyProtectionEnabled) {
+                    telepathIsContentProtected = true
+                }
+                if TelepathFlags.chatExport, !telepathIsContentProtected, let exportPeerId = strongSelf.chatLocation.peerId ?? data.peer?.id, exportPeerId.namespace != Namespaces.Peer.SecretChat {
                     var exportItems: [ContextMenuItem] = []
                     exportItems.append(.action(ContextMenuActionItem(text: telepathChatExportMenuTitle(peer: peer, strings: presentationData.strings), icon: { theme in
                         return telepathChatExportMenuIcon(theme)

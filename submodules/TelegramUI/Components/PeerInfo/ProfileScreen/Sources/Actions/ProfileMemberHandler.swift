@@ -42,6 +42,7 @@ final class ProfileMemberHandler: ProfileActionHandler {
         switch action {
         case let .openMember(id):
             self.withMember(id) { member in
+                member.telepathNoteJoinDate(accountPeerId: self.environment.context.account.peerId, peerId: self.environment.chatPeerId) // Telepath
                 self.openProfile(peer: member.peer)
             }
         case let .memberSendMessage(id):
@@ -78,6 +79,7 @@ final class ProfileMemberHandler: ProfileActionHandler {
         self.recordedMembers[member.id.toInt64()] = member
         switch action {
         case .open:
+            member.telepathNoteJoinDate(accountPeerId: self.environment.context.account.peerId, peerId: self.environment.chatPeerId) // Telepath
             self.openProfile(peer: member.peer)
         case .promote:
             self.promote(member: member)

@@ -14,8 +14,8 @@ import AppBundle
 /// (An emitter layer was tried first: its emission angle sent the flakes up, out of the screen, and only a few came back
 /// down near the top. Explicit animations leave no such ambiguity.)
 ///
-/// Most flakes are soft dots; about one in five uses the snowflake icon. Off with Reduce Motion; half as dense in Low
-/// Power Mode. The number of flakes follows the area, so a large screen is as snowy as a phone.
+/// Most flakes are soft dots; about one in five uses the snowflake icon. Off with Reduce Motion; half as dense
+/// while the phone saves power or is hot. The number of flakes follows the area, so a large screen is as snowy as a phone.
 final class TelepathChatSnowfallNode: ASDisplayNode {
     private static let referenceArea: CGFloat = 390.0 * 844.0
 
@@ -52,7 +52,7 @@ final class TelepathChatSnowfallNode: ASDisplayNode {
         }
 
         var density = max(0.5, min(2.5, size.width * size.height / TelepathChatSnowfallNode.referenceArea))
-        if ProcessInfo.processInfo.isLowPowerModeEnabled {
+        if TelepathPowerState.isSaving {
             density *= 0.5
         }
         let color: UIColor = isDark ? UIColor(white: 1.0, alpha: 1.0) : UIColor(rgb: 0xa9c8ea)

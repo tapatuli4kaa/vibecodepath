@@ -24,11 +24,10 @@ public func isMediaStreamable(message: EngineMessage, media: TelegramMediaFile) 
             break
         }
     }
-    #if DEBUG
+    // Telepath: mkv files play without a full download in every build; upstream does it in debug builds only.
     if let fileName = media.fileName, fileName.hasSuffix(".mkv") {
         return true
     }
-    #endif
     return false
 }
 

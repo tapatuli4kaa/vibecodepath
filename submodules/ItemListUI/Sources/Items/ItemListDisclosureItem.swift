@@ -831,7 +831,15 @@ public class ItemListDisclosureItemNode: ListViewItemNode, ItemListItemNode {
                         }
                         
                         strongSelf.titleIconNode.image = titleIcon
-                        strongSelf.titleIconNode.frame = CGRect(origin: CGPoint(x: titleFrame.maxX + 5.0, y: floor((layout.contentSize.height - titleIcon.size.height) / 2.0) - 1.0), size: titleIcon.size)
+                        // Telepath: with a line of details under the title the icon is beside the title, not between the lines.
+                        let titleIconY: CGFloat
+                        switch item.labelStyle {
+                        case .detailText, .multilineDetailText:
+                            titleIconY = titleFrame.minY + floorToScreenPixels((titleFrame.height - titleIcon.size.height) / 2.0)
+                        default:
+                            titleIconY = floor((layout.contentSize.height - titleIcon.size.height) / 2.0) - 1.0
+                        }
+                        strongSelf.titleIconNode.frame = CGRect(origin: CGPoint(x: titleFrame.maxX + 5.0, y: titleIconY), size: titleIcon.size)
                     } else {
                         if strongSelf.titleIconNode.supernode != nil {
                             strongSelf.titleIconNode.removeFromSupernode()

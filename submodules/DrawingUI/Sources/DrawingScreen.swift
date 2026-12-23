@@ -935,7 +935,7 @@ private final class DrawingScreenComponent: CombinedComponent {
         }
         
         private func prepareCleanupIfNeeded() {
-            #if DEBUG
+            // Telepath: the eraser removes objects from a photo in every build; upstream does it in debug builds only.
             guard #available(iOS 17.0, *), !self.isVideo, self.drawingState.selectedTool == .eraser, ImageInpainter.shared == nil, !self.isPreparingCleanup else {
                 return
             }
@@ -990,7 +990,6 @@ private final class DrawingScreenComponent: CombinedComponent {
                     self.cleanupProgressScreen = nil
                 }
             }))
-            #endif
         }
         
         func updateBrushSize(_ size: CGFloat) {

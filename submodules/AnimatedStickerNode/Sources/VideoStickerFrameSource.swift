@@ -281,6 +281,7 @@ public func makeVideoStickerDirectFrameSource(queue: Queue, path: String, hintVP
 public final class VideoStickerDirectFrameSource: AnimatedStickerFrameSource {
     private let queue: Queue
     private let path: String
+    private var didSeekOnLoop: Bool = false
     private let width: Int
     private let height: Int
     private let cache: VideoStickerFrameSourceCache?
@@ -382,6 +383,7 @@ public final class VideoStickerDirectFrameSource: AnimatedStickerFrameSource {
                 let frameAndLoop = source.readFrame(argb: true)
                 switch frameAndLoop {
                 case let .frame(frame):
+                    self.didSeekOnLoop = false
                     var frameData = Data(count: self.bytesPerRow * self.height)
                     frameData.withUnsafeMutableBytes { buffer -> Void in
                         guard let bytes = buffer.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
@@ -420,14 +422,19 @@ public final class VideoStickerDirectFrameSource: AnimatedStickerFrameSource {
                         }
                     }
                     self.currentFrame = 0
-                    self.source = FFMpegFileReader(
-                        source: .file(self.path),
-                        passthroughDecoder: false,
-                        useHardwareAcceleration: false,
-                        selectedStream: .mediaType(.video),
-                        seek: nil,
-                        maxReadablePts: nil
-                    )
+                    if !self.didSeekOnLoop && source.seekToStart() {
+                        self.didSeekOnLoop = true
+                    } else {
+                        self.didSeekOnLoop = false
+                        self.source = FFMpegFileReader(
+                            source: .file(self.path),
+                            passthroughDecoder: false,
+                            useHardwareAcceleration: false,
+                            selectedStream: .mediaType(.video),
+                            seek: nil,
+                            maxReadablePts: nil
+                        )
+                    }
                     
                     if let cache = self.cache {
                         if let yuvData = cache.readUncompressedYuvaFrame(index: self.currentFrame) {

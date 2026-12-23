@@ -28,7 +28,9 @@ open class SparseNode: ASDisplayNode {
 
 open class SparseContainerView: UIView {
     override public func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-        if self.alpha.isZero {
+        // Telepath: hidden too, as any view. the profile hides its tabs' strip while a group is edited, and the strip
+        // still took the taps on the rows over it ("members" switched the tabs under the settings).
+        if self.isHidden || self.alpha.isZero {
             return nil
         }
         for view in self.subviews.reversed() {

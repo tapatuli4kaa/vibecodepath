@@ -707,6 +707,7 @@ public final class FFMpegMediaVideoFrameDecoder: MediaTrackFrameDecoder {
         
     public func reset() {
         self.codecContext.flushBuffers()
+        self.delayedFrames.removeAll()
         self.resetDecoderOnNextFrame = true
     }
 }

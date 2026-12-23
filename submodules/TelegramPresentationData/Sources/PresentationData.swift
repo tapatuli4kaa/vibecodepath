@@ -525,25 +525,90 @@ private func automaticThemeShouldSwitchNow(_ parameters: AutomaticThemeSwitchPar
 private func automaticThemeShouldSwitch(_ settings: AutomaticThemeSwitchSetting, systemUserInterfaceStyle: WindowUserInterfaceStyle) -> Signal<Bool, NoError> {
     if settings.force {
         return .single(true)
-    } else if case .explicitNone = settings.trigger {
+    }
+    switch settings.trigger {
+    case .explicitNone:
         return .single(false)
-    } else {
+    case .system:
+        return .single(systemUserInterfaceStyle == .dark)
+    case let .brightness(threshold):
         return Signal { subscriber in
-            let parameters = AutomaticThemeSwitchParameters(settings: settings)
-            subscriber.putNext(automaticThemeShouldSwitchNow(parameters, systemUserInterfaceStyle: systemUserInterfaceStyle))
+            subscriber.putNext(mainWindowScreen.brightness <= CGFloat(threshold))
             
-            let timer = SwiftSignalKit.Timer(timeout: 1.0, repeat: true, completion: {
-                subscriber.putNext(automaticThemeShouldSwitchNow(parameters, systemUserInterfaceStyle: systemUserInterfaceStyle))
-            }, queue: Queue.mainQueue())
-            timer.start()
+            let observer = NotificationCenter.default.addObserver(forName: UIScreen.brightnessDidChangeNotification, object: nil, queue: OperationQueue.main, using: { _ in
+                subscriber.putNext(mainWindowScreen.brightness <= CGFloat(threshold))
+            })
             
             return ActionDisposable {
-                timer.invalidate()
+                NotificationCenter.default.removeObserver(observer)
+            }
+        }
+        |> runOn(Queue.mainQueue())
+        |> distinctUntilChanged
+    case .timeBased:
+        // Telepath: a timer to the next switch instead of a check every second.
+        return Signal { subscriber in
+            var timer: SwiftSignalKit.Timer?
+            
+            var evaluate: (() -> Void)?
+            evaluate = {
+                let parameters = AutomaticThemeSwitchParameters(settings: settings)
+                subscriber.putNext(automaticThemeShouldSwitchNow(parameters, systemUserInterfaceStyle: systemUserInterfaceStyle))
+                timer?.invalidate()
+                if case let .time(fromSeconds, toSeconds) = parameters.trigger {
+                    let nowTimestamp = Date().timeIntervalSince1970
+                    let nowSeconds = roundTimeToDay(Int32(nowTimestamp))
+                    let delay = nextAutomaticThemeSwitchDelay(nowSeconds: nowSeconds, fromSeconds: fromSeconds, toSeconds: toSeconds)
+                    let fractionalSecond = nowTimestamp.truncatingRemainder(dividingBy: 1.0)
+                    let timeout = max(0.5, Double(delay) - fractionalSecond + 0.1)
+                    let newTimer = SwiftSignalKit.Timer(timeout: timeout, repeat: false, completion: {
+                        evaluate?()
+                    }, queue: Queue.mainQueue())
+                    timer = newTimer
+                    newTimer.start()
+                }
+            }
+            
+            evaluate?()
+            
+            let significantTimeObserver = NotificationCenter.default.addObserver(forName: UIApplication.significantTimeChangeNotification, object: nil, queue: OperationQueue.main, using: { _ in
+                evaluate?()
+            })
+            let foregroundObserver = NotificationCenter.default.addObserver(forName: UIApplication.willEnterForegroundNotification, object: nil, queue: OperationQueue.main, using: { _ in
+                evaluate?()
+            })
+            
+            return ActionDisposable {
+                Queue.mainQueue().async {
+                    timer?.invalidate()
+                    evaluate = nil
+                }
+                NotificationCenter.default.removeObserver(significantTimeObserver)
+                NotificationCenter.default.removeObserver(foregroundObserver)
             }
         }
         |> runOn(Queue.mainQueue())
         |> distinctUntilChanged
     }
+}
+
+public func nextAutomaticThemeSwitchDelay(nowSeconds: Int32, fromSeconds: Int32, toSeconds: Int32) -> Int32 {
+    func normalize(_ x: Int32) -> Int32 {
+        return ((x % 86400) + 86400) % 86400
+    }
+    let now = normalize(nowSeconds)
+    let boundaries = [normalize(fromSeconds), normalize((toSeconds + 1) % 86400), 0]
+    var best: Int32 = 86400
+    for boundary in boundaries {
+        var delta = boundary - now
+        if delta <= 0 {
+            delta += 86400
+        }
+        if delta < best {
+            best = delta
+        }
+    }
+    return max(1, best)
 }
 
 // The reported UIDevice.batteryLevel (0...1, or -1 when unknown) as a whole percentage: rounded, never truncated,
