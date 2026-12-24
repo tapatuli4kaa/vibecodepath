@@ -122,7 +122,8 @@ private let storiesRelatedFlags: [TelegramChatAdminRightsFlags] = [
 ]
 
 private enum ChannelAdminEntry: ItemListNodeEntry {
-    case info(PresentationTheme, PresentationStrings, PresentationDateTimeFormat, EnginePeer, EnginePeer.Presence?)
+    // Telepath: the last value is the member's join date line (`telepathParticipantJoinedText`).
+    case info(PresentationTheme, PresentationStrings, PresentationDateTimeFormat, EnginePeer, EnginePeer.Presence?, String?)
     case rankTitle(PresentationTheme, String, Int32?, Int32)
     case rankPreview(PresentationTheme, PresentationStrings, EnginePeer, String, Bool)
     case rank(PresentationTheme, PresentationStrings, String, String, Bool)
@@ -186,8 +187,11 @@ private enum ChannelAdminEntry: ItemListNodeEntry {
     
     static func ==(lhs: ChannelAdminEntry, rhs: ChannelAdminEntry) -> Bool {
         switch lhs {
-            case let .info(lhsTheme, lhsStrings, lhsDateTimeFormat, lhsPeer, lhsPresence):
-                if case let .info(rhsTheme, rhsStrings, rhsDateTimeFormat, rhsPeer, rhsPresence) = rhs {
+            case let .info(lhsTheme, lhsStrings, lhsDateTimeFormat, lhsPeer, lhsPresence, lhsJoined):
+                if case let .info(rhsTheme, rhsStrings, rhsDateTimeFormat, rhsPeer, rhsPresence, rhsJoined) = rhs {
+                    if lhsJoined != rhsJoined {
+                        return false
+                    }
                     if lhsTheme !== rhsTheme {
                         return false
                     }
@@ -406,13 +410,9 @@ private enum ChannelAdminEntry: ItemListNodeEntry {
     func item(presentationData: ItemListPresentationData, arguments: Any) -> ListViewItem {
         let arguments = arguments as! ChannelAdminControllerArguments
         switch self {
-            case let .info(_, _, dateTimeFormat, peer, presence):
-                let label: String?
-                if let username = peer.addressName, !username.isEmpty {
-                    label = "@\(username)"
-                } else {
-                    label = nil
-                }
+            case let .info(_, _, dateTimeFormat, peer, presence, telepathJoined):
+                // Telepath: the username, then when the member joined.
+                let label = telepathParticipantInfoLabel(peer: peer, joinedText: telepathJoined)
                 return ItemListAvatarAndNameInfoItem(itemContext: .accountContext(arguments.context), presentationData: presentationData, systemStyle: .glass, dateTimeFormat: dateTimeFormat, mode: .generic, peer: peer, presence: presence, label: label, memberCount: nil, state: ItemListAvatarAndNameInfoItemState(), sectionId: self.section, style: .blocks(withTopInset: true, withExtendedBottomInset: false), editingNameUpdated: { _ in
                 }, avatarTapped: {
                 }, action: {
@@ -841,7 +841,7 @@ private func channelAdminControllerEntries(presentationData: PresentationData, s
     var entries: [ChannelAdminEntry] = []
     
     if case let .channel(channel) = channelPeer, let admin = adminPeer {
-        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence))
+        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence, telepathParticipantJoinedText(participant: initialParticipant, channelPeer: channelPeer, presentationData: presentationData)))
 
         var isChannel = false
         if case .broadcast = channel.info {
@@ -1174,7 +1174,7 @@ private func channelAdminControllerEntries(presentationData: PresentationData, s
             entries.append(.dismiss(presentationData.theme, presentationData.strings.Channel_Moderator_AccessLevelRevoke))
         }
     } else if case let .community(community) = channelPeer, let admin = adminPeer {
-        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence))
+        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence, telepathParticipantJoinedText(participant: initialParticipant, channelPeer: channelPeer, presentationData: presentationData)))
 
         var isCreator = false
         if let initialParticipant = initialParticipant, case .creator = initialParticipant {
@@ -1230,7 +1230,7 @@ private func channelAdminControllerEntries(presentationData: PresentationData, s
             }
         }
     } else if case let .legacyGroup(group) = channelPeer, let admin = adminPeer {
-        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence))
+        entries.append(.info(presentationData.theme, presentationData.strings, presentationData.dateTimeFormat, admin, adminPresence, telepathParticipantJoinedText(participant: initialParticipant, channelPeer: channelPeer, presentationData: presentationData)))
         
         var isCreator = false
         if let initialParticipant = initialParticipant, case .creator = initialParticipant {

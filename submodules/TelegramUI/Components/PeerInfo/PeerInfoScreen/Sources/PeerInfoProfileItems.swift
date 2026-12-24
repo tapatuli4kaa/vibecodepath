@@ -440,7 +440,7 @@ func infoItems(
             // Telepath: under the block with the bio, the user's description badge (for the account's own, the one chosen
             // on "my badges"; otherwise the first badge that has a title): its emoji and the title.
             // What follows starts a block of its own.
-            if user.botInfo == nil, let badge = TelepathBadgeStore.shared.descriptionBadge(userId: user.id.id._internalGetInt64Value()), let badgeTitle = badge.title {
+            if let badge = TelepathBadgeStore.shared.descriptionBadge(userId: user.id.id._internalGetInt64Value()), let badgeTitle = badge.title {
                 let attributedPrefix = NSMutableAttributedString(string: "  ")
                 attributedPrefix.addAttribute(ChatTextInputAttributes.customEmoji, value: ChatTextInputTextCustomEmojiAttribute(interactivelySelectedFromPackId: nil, fileId: badge.customEmojiFileId, file: nil), range: NSMakeRange(0, 1))
                 items[currentPeerInfoSection]!.append(PeerInfoScreenCommentItem(id: ItemTelepathBadge, text: badgeTitle, entities: [], attributedPrefix: attributedPrefix))

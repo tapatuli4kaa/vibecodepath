@@ -255,10 +255,10 @@ extension ProfileSnapshot {
         // Telepath: the gift's particles around a collectible status.
         self.telepathEmojiStatusIsCollectible = telepathEmojiStatusIsCollectible && badges.emojiStatusFileId != nil
         self.verificationIconFileId = badges.verificationIconFileId
-        // Telepath: the user's badges beside the name; none for a bot. The account's Saved Messages never gets here (the
+        // Telepath: the user's or bot's badges beside the name. The account's Saved Messages never gets here (the
         // media-only page above). Asking the store starts a fetch when they are missing; the screen relayouts on
         // `TelepathBadgeStore.updated`.
-        if user.botInfo == nil, let telepathBadges = TelepathBadgeStore.shared.badges(userId: user.id.id._internalGetInt64Value()) {
+        if let telepathBadges = TelepathBadgeStore.shared.badges(userId: user.id.id._internalGetInt64Value()) {
             self.telepathLeftBadgeFileIds = Array(telepathBadges.filter({ $0.placement == .left }).map({ $0.customEmojiFileId }).prefix(3))
             self.telepathRightBadgeFileIds = Array(telepathBadges.filter({ $0.placement == .right }).map({ $0.customEmojiFileId }).prefix(3))
             self.telepathLeftBadgeTitles = Array(telepathBadges.filter({ $0.placement == .left }).map({ $0.title ?? "" }).prefix(3))

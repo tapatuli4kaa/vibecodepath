@@ -640,13 +640,13 @@ public final class TelepathBadgeStore {
 }
 
 public extension TelepathBadgeStore {
-    /// The id a peer's badges are stored under: a user's own id (not a bot's), a channel's or supergroup's in the bot API's
+    /// The id a peer's badges are stored under: a user's own id (a bot's too), a channel's or supergroup's in the bot API's
     /// form (-100…), which no user id can take. Nil for anyone else.
     static func badgeId(peer: EnginePeer?) -> Int64? {
         switch peer {
         case let .user(user):
             // A forward's hidden author is a stand-in user outside the cloud's namespace.
-            guard user.botInfo == nil, user.id.namespace == Namespaces.Peer.CloudUser else {
+            guard user.id.namespace == Namespaces.Peer.CloudUser else {
                 return nil
             }
             return user.id.id._internalGetInt64Value()

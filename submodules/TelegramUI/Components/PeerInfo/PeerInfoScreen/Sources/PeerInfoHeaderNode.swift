@@ -776,7 +776,7 @@ final class PeerInfoHeaderNode: ASDisplayNode {
             }
         }
 
-        // Telepath: the shown user's or channel's badges. Not bots or legacy groups, and never the account's own Saved
+        // Telepath: the shown user's, bot's or channel's badges. Not legacy groups, and never the account's own Saved
         // Messages; nil from the store (not loaded yet) shows none, and `updated` brings a relayout later.
         var telepathLeftBadges: [TelepathBadge] = []
         var telepathRightBadges: [TelepathBadge] = []

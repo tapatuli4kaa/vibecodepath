@@ -46,7 +46,7 @@ public final class TelepathBadgesView: UIView {
         return Split(left: shown.filter({ $0.placement == .left }).map(\.customEmojiFileId), right: shown.filter({ $0.placement == .right }).map(\.customEmojiFileId))
     }
 
-    /// The id whose badges a row shows: a user who is not a bot, or a channel (`TelepathBadgeStore.badgeId`).
+    /// The id whose badges a row shows: a user, a bot or a channel (`TelepathBadgeStore.badgeId`).
     public static func userId(peer: EnginePeer?) -> Int64? {
         return TelepathBadgeStore.badgeId(peer: peer)
     }

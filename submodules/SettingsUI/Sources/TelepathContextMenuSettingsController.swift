@@ -9,30 +9,102 @@ import PresentationDataUtils
 import AccountContext
 import AppBundle
 
-// telepath: settings ▸ telepath ▸ messages ▸ context menu. the actions telepath adds to a message's menu, each with the
-// icon it has there (the one telepath settings screen whose rows have icons), in two parts: the ones in the menu itself
-// and, under a divider, the ones its telepath row opens. in edit mode the rows are dragged to change the order or to
-// cross the divider. telegram's own actions are not here: they are always in the menu.
+// telepath: settings ▸ telepath ▸ messages ▸ context menu. every action of a message's menu, each with the icon it has
+// there (the one telepath settings screen whose rows have icons), in two parts: the ones in the menu itself and, under a
+// divider, the ones its telepath row opens. in edit mode the rows are dragged to change the order; the ones telepath
+// adds can also cross the divider, telegram's own cannot.
 
 /// The bundle image the message menu draws the action with.
 private func telepathContextMenuActionIconName(_ action: TelepathContextMenuAction) -> String {
     switch action {
+    case .viewInChat:
+        return "Chat/Context Menu/GoToMessage"
+    case .addToFavorites:
+        return "Chat/Context Menu/Fave"
+    case .shareCallStats:
+        return "Chat/Context Menu/Forward"
+    case .rateCall:
+        return "Chat/Context Menu/Rate"
+    case .saveTelegramTone:
+        return "Chat/Context Menu/DownloadTone"
+    case .increaseSpeed:
+        return "Chat/Context Menu/Speed"
+    case .sendGift:
+        return "Chat/Context Menu/Gift"
+    case .reply:
+        return "Chat/Context Menu/Reply"
+    case .sendNow:
+        return "Chat/Context Menu/Resend"
+    case .editTime:
+        return "Chat/Context Menu/Schedule"
     case .copyStickerId:
         return "Chat/Context Menu/Copy"
     case .shot:
         return "TelepathShot"
+    case .copy:
+        return "Chat/Context Menu/Copy"
+    case .translate:
+        return "Chat/Context Menu/Translate"
+    case .speak:
+        return "Chat/Context Menu/Message"
+    case .saveMedia:
+        return "Chat/Context Menu/Save"
+    case .saveToFiles:
+        return "Chat/Context Menu/Save"
+    case .sendLogs:
+        return "Chat/Context Menu/Message"
+    case .messageReplies:
+        return "Chat/Context Menu/Replies"
+    case .edit:
+        return "Chat/Context Menu/Edit"
     case .renameFile:
         return "Chat/Context Menu/TagEditName"
+    case .editPrice:
+        return "Chat/Context Menu/PriceTag"
+    case .suggestPost:
+        return "Chat/Context Menu/Customize"
+    case .unvote:
+        return "Chat/Context Menu/Unvote"
+    case .addTask:
+        return "Chat/Context Menu/AddCircle"
+    case .pin:
+        return "Chat/Context Menu/Pin"
+    case .stopPoll:
+        return "Chat/Context Menu/StopPoll"
+    case .copyLink:
+        return "Chat/Context Menu/Link"
+    case .saveGif:
+        return "Chat/Context Menu/Save"
+    case .editSticker:
+        return "Chat/Context Menu/Draw"
+    case .viewStickerSet:
+        return "Chat/Context Menu/Sticker"
+    case .forward:
+        return "Chat/Context Menu/Forward"
     case .hideForwardName:
         return "Chat/Context Menu/Forward"
     case .saveToCloud:
         return "Chat/Context Menu/Fave"
+    case .telepath:
+        return "Chat/Context Menu/TelepathLogo"
     case .selectFromUser:
         return "Chat/Context Menu/SelectAll"
+    case .report:
+        return "Chat/Context Menu/Report"
     case .restrict:
         return "Chat/Context Menu/Restrict"
-    default:
-        return "Chat/Context Menu/TelepathLogo"
+    case .statistics:
+        return "Chat/Context Menu/Statistics"
+    case .pollStats:
+        return "Chat/Context Menu/Statistics"
+    case .factCheck:
+        return "Chat/Context Menu/FactCheck"
+    case .viewInChannel:
+        return "Chat/Context Menu/GoToMessage"
+    case .delete:
+        return "Chat/Context Menu/Delete"
+    case .select:
+        return "Chat/Context Menu/Select"
     }
 }
 
@@ -112,7 +184,7 @@ func telepathContextMenuSettingsController(context: AccountContext, focus: Telep
 
         // the shot has its own option; while it is off the menu has no such action.
         let actions = TelepathContextMenuAction.ordered(TelepathFlags.contextMenuOrder).filter { action in
-            return action.isTelepathAction && (action != .shot || TelepathFlags.messageShot)
+            return action != .telepath && (action != .shot || TelepathFlags.messageShot)
         }
         var entries: [TelepathContextMenuSettingsEntry] = [.menuHeader(strings.contextMenuInMenuHeader)]
         var index = 0
@@ -160,6 +232,10 @@ func telepathContextMenuSettingsController(context: AccountContext, focus: Telep
                 isInList = true
             case let .action(_, action, _, _, _):
                 if isInList {
+                    // telegram's own actions stay in the menu.
+                    if !action.canHide {
+                        return .single(false)
+                    }
                     list.append(action)
                 } else {
                     menu.append(action)
