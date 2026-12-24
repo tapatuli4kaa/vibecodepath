@@ -70,8 +70,8 @@ final class ProfileSectionStackView: UIView {
 
     /// Lays the sections out for `width` and returns the stack's height from its anchor. The first section stands
     /// `firstCardGap` below the anchor, each next one `cardSpacing` below the one above; a header sits over its card
-    /// (13 pt, 7 pt above and below the text); a footer sits at its card's bottom (at the anchor for a section of only a
-    /// footer), and its bottom inset is the next section's room.
+    /// (13 pt, 7 pt above and below the text); a footer sits at its card's bottom (`cardSpacing` above the first card's
+    /// place for a first section of only a footer), and its bottom inset is the next section's room.
     func measure(sections: [Section], width: CGFloat, firstCardGap: CGFloat, cardSpacing: CGFloat, context: AccountContext, theme: PresentationTheme, footerStyle: FooterStyle, colors: ProfileInfoCardView.Colors, transition: ComponentTransition) -> CGFloat {
         let ids = Set(sections.map(\.id))
         for (id, views) in self.sectionViews where !ids.contains(id) {
@@ -84,7 +84,9 @@ final class ProfileSectionStackView: UIView {
 
         let inset = ProfileInfoCardView.horizontalInset
         let verticalInset = ProfileVerificationFooterView.verticalInset
-        var cursor: CGFloat = 0.0
+        // Telepath: with no card above, a first section of only a footer stands where a card's comment would, clear of the
+        // titles under the buttons. Under a card the gap is the spacing itself and this is 0, the anchor, as before.
+        var cursor: CGFloat = max(0.0, firstCardGap - cardSpacing)
         for (index, section) in sections.enumerated() {
             let views = self.sectionViews[section.id] ?? self.makeSectionViews(id: section.id)
             var sectionTop = index == 0 ? firstCardGap : cursor + cardSpacing

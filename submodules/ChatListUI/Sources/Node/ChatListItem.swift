@@ -2847,6 +2847,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             }
             
             var authorAttributedString: NSAttributedString?
+            // Telepath: the author line is a stand-in for an invisible name, which stands out as in the row's title.
+            var telepathAuthorIsFallback = false
             var authorIsCurrentChat: Bool = false
             var textAttributedString: NSAttributedString?
             var textLeftCutout: CGFloat = 0.0
@@ -3022,6 +3024,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
             var accessibilityDraftText: String?
             
             var inlineAuthorPrefix: String?
+            var telepathInlineAuthorIsFallback = false // Telepath
             var useInlineAuthorPrefix = false
             if case .groupReference = item.content {
                 useInlineAuthorPrefix = true
@@ -3068,6 +3071,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     inlineAuthorPrefix = item.presentationData.strings.DialogList_MyNotes
                 } else if let threadPeer = message.peers[threadPeerId] {
                     inlineAuthorPrefix = EnginePeer(threadPeer).compactDisplayTitle
+                    telepathInlineAuthorIsFallback = EnginePeer(threadPeer).telepathNameIsFallback // Telepath
                 }
             } else if useInlineAuthorPrefix {
                 if case let .user(author) = messages.last?.author {
@@ -3075,6 +3079,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         inlineAuthorPrefix = item.presentationData.strings.DialogList_You
                     } else if messages.last?.id.peerId.namespace != Namespaces.Peer.CloudUser && messages.last?.id.peerId.namespace != Namespaces.Peer.SecretChat {
                         inlineAuthorPrefix = EnginePeer.user(author).compactDisplayTitle
+                        telepathInlineAuthorIsFallback = EnginePeer.user(author).telepathNameIsFallback // Telepath
                     }
                 }
             }
@@ -3137,29 +3142,35 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                     }
 
                     var peerText: String?
+                    var telepathPeerTextIsFallback = false // Telepath: `peerText` is a stand-in for an invisible name.
                     if case .savedMessagesChats = item.chatListLocation {
                         // Compact side-list rows show no author line, as in the design.
                         if !item.isSideListCompactPeerRow, let message = messages.last, let forwardInfo = message.forwardInfo, let author = forwardInfo.author {
                             if author.id != itemPeer.chatMainPeer?.id {
                                 peerText = EnginePeer(author).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                                telepathPeerTextIsFallback = EnginePeer(author).telepathNameIsFallback // Telepath
                             }
                         }
                     } else if case .groupReference = item.content {
                         if let messagePeer = itemPeer.chatMainPeer {
                             peerText = messagePeer.displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                            telepathPeerTextIsFallback = messagePeer.telepathNameIsFallback // Telepath
                         }
                     } else if let message = messages.last, let author = message.author?._asPeer(), let peer = itemPeer.chatMainPeer {
                         if peer.id.isVerificationCodes {
                             if let message = messages.last, let forwardInfo = message.forwardInfo, let author = forwardInfo.author {
                                 peerText = EnginePeer(author).compactDisplayTitle
+                                telepathPeerTextIsFallback = EnginePeer(author).telepathNameIsFallback // Telepath
                             }
                         } else if !isUser || isGuestChatAuthor {
                             if case let .channel(peer) = peer, case .broadcast = peer.info {
                             } else if !displayAsMessage {
                                 if let forwardInfo = message.forwardInfo, forwardInfo.flags.contains(.isImported), let authorSignature = forwardInfo.authorSignature {
-                                    peerText = authorSignature
+                                    peerText = telepathSanitizedSignature(authorSignature) // Telepath
+                                    telepathPeerTextIsFallback = telepathSignatureIsFallback(authorSignature) // Telepath
                                 } else {
                                     peerText = author.id == account.peerId ? item.presentationData.strings.DialogList_You : EnginePeer(author).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                                    telepathPeerTextIsFallback = author.id != account.peerId && EnginePeer(author).telepathNameIsFallback // Telepath
                                     authorIsCurrentChat = !isGuestChatAuthor && author.id == peer.id
                                 }
                             }
@@ -3185,6 +3196,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if let effectiveAuthor, effectiveAuthor.id != itemPeer.chatMainPeer?.id {
                             authorIsCurrentChat = false
                             peerText = EnginePeer(effectiveAuthor).displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                            telepathPeerTextIsFallback = EnginePeer(effectiveAuthor).telepathNameIsFallback // Telepath
                             ignoreForwardedIcon = true
                         }
                     }
@@ -3255,7 +3267,8 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         var composedString: NSMutableAttributedString
                         
                         if let peerText = peerText {
-                            authorAttributedString = NSAttributedString(string: peerText, font: textFont, textColor: theme.authorNameColor)
+                            authorAttributedString = telepathFallbackNameStyled(NSAttributedString(string: peerText, font: textFont, textColor: theme.authorNameColor), isFallback: telepathPeerTextIsFallback) // Telepath
+                            telepathAuthorIsFallback = telepathPeerTextIsFallback
                         }
                                        
                         var entities = chatListPreviewTextEntities(entities)
@@ -3326,16 +3339,16 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         }
                         var previewPrefix: NSAttributedString?
                         if let inlineAuthorPrefix {
-                            previewPrefix = NSAttributedString(string: "\(inlineAuthorPrefix): ", font: textFont, textColor: theme.titleColor)
+                            previewPrefix = telepathFallbackNameStyled(NSAttributedString(string: "\(inlineAuthorPrefix): ", font: textFont, textColor: theme.titleColor), isFallback: telepathInlineAuthorIsFallback) // Telepath
                         } else if sideListInlineAuthor, !hideAuthor, !authorIsCurrentChat, let peerText {
                             // An author that is not a user (a channel posting in the group) keeps its name too.
-                            previewPrefix = NSAttributedString(string: "\(peerText): ", font: textFont, textColor: theme.titleColor)
+                            previewPrefix = telepathFallbackNameStyled(NSAttributedString(string: "\(peerText): ", font: textFont, textColor: theme.titleColor), isFallback: telepathPeerTextIsFallback) // Telepath
                         }
                         if let communitySource, case .previewPrefix = communitySource.placement {
                             let communityPrefix = NSMutableAttributedString()
                             let authorTitle = (hideAuthor || authorIsCurrentChat) ? nil : peerText
                             if let author = chatListCommunityPreviewAuthor(authorTitle: authorTitle, authorId: message.author?.id, sourcePeerId: communitySource.peer.id) {
-                                communityPrefix.append(NSAttributedString(string: author, font: textFont, textColor: theme.titleColor))
+                                communityPrefix.append(telepathFallbackNameStyled(NSAttributedString(string: author, font: textFont, textColor: theme.titleColor), isFallback: telepathPeerTextIsFallback)) // Telepath
                                 // The author line draws this arrow as an image, tinted like this.
                                 communityPrefix.append(NSAttributedString(string: " \u{203A} ", font: textFont, textColor: theme.messageTextColor))
                             }
@@ -3618,11 +3631,12 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                         if case .groupReference = item.content {
                             if let messagePeer = itemPeer.chatMainPeer {
                                 peerText = messagePeer.displayTitle(strings: item.presentationData.strings, displayOrder: item.presentationData.nameDisplayOrder)
+                                telepathAuthorIsFallback = messagePeer.telepathNameIsFallback // Telepath
                             }
                         }
                         
                         if let peerText = peerText {
-                            authorAttributedString = NSAttributedString(string: peerText, font: textFont, textColor: theme.authorNameColor)
+                            authorAttributedString = telepathFallbackNameStyled(NSAttributedString(string: peerText, font: textFont, textColor: theme.authorNameColor), isFallback: telepathAuthorIsFallback) // Telepath
                         }
                     }
                 case let .group(peers):
@@ -3637,7 +3651,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                                 } else {
                                     textString.append(NSAttributedString(string: ", ", font: textFont, textColor: theme.messageTextColor))
                                 }
-                                textString.append(NSAttributedString(string: peerTitle, font: textFont, textColor: peer.isUnread ? theme.authorNameColor : theme.messageTextColor))
+                                textString.append(telepathFallbackNameStyled(NSAttributedString(string: peerTitle, font: textFont, textColor: peer.isUnread ? theme.authorNameColor : theme.messageTextColor), isFallback: chatMainPeer.telepathNameIsFallback)) // Telepath
                             }
                         }
                     }
@@ -4236,17 +4250,17 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 if forumThread != nil || !topForumTopicItems.isEmpty {
                     if let forumThread {
                         isFirstForumThreadSelectable = false
-                        forumThreads.append((id: forumThread.id, threadPeer: forumThread.threadPeer, title: NSAttributedString(string: forumThread.threadPeer?.compactDisplayTitle ?? " ", font: textFont, textColor: forumThread.isUnread || isSearching ? theme.authorNameColor : theme.messageTextColor), iconId: nil, iconColor: nil))
+                        forumThreads.append((id: forumThread.id, threadPeer: forumThread.threadPeer, title: telepathFallbackNameStyled(NSAttributedString(string: forumThread.threadPeer?.compactDisplayTitle ?? " ", font: textFont, textColor: forumThread.isUnread || isSearching ? theme.authorNameColor : theme.messageTextColor), isFallback: forumThread.threadPeer?.telepathNameIsFallback == true), iconId: nil, iconColor: nil))
                     }
                     for topicItem in topForumTopicItems {
                         if forumThread?.id != topicItem.id {
-                            forumThreads.append((id: topicItem.id, threadPeer: topicItem.threadPeer, title: NSAttributedString(string: topicItem.threadPeer?.compactDisplayTitle ?? " ", font: textFont, textColor: topicItem.isUnread || isSearching ? theme.authorNameColor : theme.messageTextColor), iconId: nil, iconColor: nil))
+                            forumThreads.append((id: topicItem.id, threadPeer: topicItem.threadPeer, title: telepathFallbackNameStyled(NSAttributedString(string: topicItem.threadPeer?.compactDisplayTitle ?? " ", font: textFont, textColor: topicItem.isUnread || isSearching ? theme.authorNameColor : theme.messageTextColor), isFallback: topicItem.threadPeer?.telepathNameIsFallback == true), iconId: nil, iconColor: nil))
                         }
                     }
                     
                     if let effectiveAuthorTitle, let textAttributedStringValue = textAttributedString {
                         let mutableTextAttributedString = NSMutableAttributedString()
-                        mutableTextAttributedString.append(NSAttributedString(string: effectiveAuthorTitle.string + ": ", font: textFont, textColor: theme.authorNameColor))
+                        mutableTextAttributedString.append(telepathFallbackNameStyled(NSAttributedString(string: effectiveAuthorTitle.string + ": ", font: textFont, textColor: theme.authorNameColor), isFallback: telepathAuthorIsFallback)) // Telepath
                         mutableTextAttributedString.append(textAttributedStringValue)
                         
                         textAttributedString = mutableTextAttributedString
@@ -4274,7 +4288,7 @@ public class ChatListItemNode: ItemListRevealOptionsItemNode {
                 
                 if let effectiveAuthorTitle, let textAttributedStringValue = textAttributedString {
                     let mutableTextAttributedString = NSMutableAttributedString()
-                    mutableTextAttributedString.append(NSAttributedString(string: effectiveAuthorTitle.string + ": ", font: textFont, textColor: theme.authorNameColor))
+                    mutableTextAttributedString.append(telepathFallbackNameStyled(NSAttributedString(string: effectiveAuthorTitle.string + ": ", font: textFont, textColor: theme.authorNameColor), isFallback: telepathAuthorIsFallback)) // Telepath
                     mutableTextAttributedString.append(textAttributedStringValue)
                     
                     textAttributedString = mutableTextAttributedString

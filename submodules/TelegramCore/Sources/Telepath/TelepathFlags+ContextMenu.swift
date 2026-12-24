@@ -40,8 +40,9 @@ extension TelepathFlags {
         return !contextMenuHiddenActions.contains(action.rawValue)
     }
 
-    /// Stores telepath's actions as the settings arrange them: the ones in the menu itself, then the ones in its telepath
-    /// row's list, each in order. An action in neither keeps where it was. Announced once, as one change.
+    /// Stores the actions as the settings arrange them: the ones in the menu itself, then the ones in its telepath row's
+    /// list, each in order. An action in neither (the settings leave out the shot while it is off) stays after the action
+    /// it followed. Announced once, as one change.
     public static func setContextMenuArrangement(menu: [TelepathContextMenuAction], list: [TelepathContextMenuAction]) {
         var hidden = contextMenuHiddenActions
         for action in menu {
@@ -52,7 +53,16 @@ extension TelepathFlags {
         }
         hidden = TelepathContextMenuAction.hidden(hidden)
         let hiddenNames = TelepathContextMenuAction.allCases.map(\.rawValue).filter { hidden.contains($0) }
-        let order = TelepathContextMenuAction.storedOrder((menu + list).map(\.rawValue))
+        var arranged = menu + list
+        var previous: TelepathContextMenuAction?
+        for action in TelepathContextMenuAction.ordered(contextMenuOrder) where action.canMove {
+            if !arranged.contains(action) {
+                let index = previous.flatMap { arranged.firstIndex(of: $0) }.map { $0 + 1 } ?? 0
+                arranged.insert(action, at: index)
+            }
+            previous = action
+        }
+        let order = TelepathContextMenuAction.storedOrder(arranged.map(\.rawValue))
         setStrings(["contextMenuHiddenActions": hiddenNames.joined(separator: ","), "contextMenuOrder": order.joined(separator: ",")])
     }
 }

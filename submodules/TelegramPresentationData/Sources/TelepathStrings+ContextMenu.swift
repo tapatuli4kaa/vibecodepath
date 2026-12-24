@@ -10,7 +10,7 @@ extension TelepathStrings {
     public var contextMenuInMenuHeader: String { return self.text("IN THE CONTEXT MENU", "В САМОМ КОНТЕКСТНОМ МЕНЮ") }
     /// The divider between the menu's own actions and the ones its telepath row opens.
     public var contextMenuInListHeader: String { return self.text("UNDER THE TELEPATH BUTTON", "ПОД КНОПКОЙ TELEPATH") }
-    public var contextMenuActionsInfo: String { return self.text("Tap Edit to drag actions: change their order or move them across the divider. Actions below it open from the menu's telepath button.", "Нажмите «Изм.», чтобы перетаскивать действия: менять их порядок или переносить через разделитель. Действия под ним открываются кнопкой telepath в контекстном меню.") }
+    public var contextMenuActionsInfo: String { return self.text("Tap Edit to drag actions and change their order. The ones telepath adds can also be moved across the divider: then they open from the menu's telepath button. Telegram's own actions always stay in the menu.", "Нажмите «Изм.», чтобы перетаскивать действия и менять их порядок. Действия, которые добавляет telepath, можно ещё переносить через разделитель: тогда они открываются кнопкой telepath в контекстном меню. Действия самого Telegram всегда остаются в меню.") }
 
     // MARK: - The menu's telepath row
 
