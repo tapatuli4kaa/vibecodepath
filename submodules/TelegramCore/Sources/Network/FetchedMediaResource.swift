@@ -17,11 +17,14 @@ public final class TelegramCloudMediaResourceFetchInfo: MediaResourceFetchInfo {
     public let reference: MediaResourceReference
     public let preferBackgroundReferenceRevalidation: Bool
     public let continueInBackground: Bool
+    /// Telepath: a bulk download (the chat export): the largest parts the server gives.
+    public let preferLargeParts: Bool
     
-    public init(reference: MediaResourceReference, preferBackgroundReferenceRevalidation: Bool, continueInBackground: Bool) {
+    public init(reference: MediaResourceReference, preferBackgroundReferenceRevalidation: Bool, continueInBackground: Bool, preferLargeParts: Bool = false) {
         self.reference = reference
         self.preferBackgroundReferenceRevalidation = preferBackgroundReferenceRevalidation
         self.continueInBackground = continueInBackground
+        self.preferLargeParts = preferLargeParts
     }
 }
 
@@ -34,9 +37,10 @@ public func fetchedMediaResource(
     statsCategory: MediaResourceStatsCategory = .generic,
     reportResultStatus: Bool = false,
     preferBackgroundReferenceRevalidation: Bool = false,
-    continueInBackground: Bool = false
+    continueInBackground: Bool = false,
+    preferLargeParts: Bool = false // Telepath
 ) -> Signal<FetchResourceSourceType, FetchResourceError> {
-    return fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: userContentType, reference: reference, ranges: range.flatMap({ [$0] }), statsCategory: statsCategory, reportResultStatus: reportResultStatus, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground)
+    return fetchedMediaResource(mediaBox: mediaBox, userLocation: userLocation, userContentType: userContentType, reference: reference, ranges: range.flatMap({ [$0] }), statsCategory: statsCategory, reportResultStatus: reportResultStatus, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground, preferLargeParts: preferLargeParts)
 }
 
 public extension MediaResourceStorageLocation {
@@ -79,7 +83,8 @@ public func fetchedMediaResource(
     statsCategory: MediaResourceStatsCategory = .generic,
     reportResultStatus: Bool = false,
     preferBackgroundReferenceRevalidation: Bool = false,
-    continueInBackground: Bool = false
+    continueInBackground: Bool = false,
+    preferLargeParts: Bool = false // Telepath
 ) -> Signal<FetchResourceSourceType, FetchResourceError> {
     var isRandomAccessAllowed = true
     switch reference {
@@ -105,7 +110,7 @@ public func fetchedMediaResource(
         let signals = ranges.map { (range, priority) -> Signal<Void, FetchResourceError> in
             return mediaBox.fetchedResourceData(reference.resource, in: range, priority: priority, parameters: MediaResourceFetchParameters(
                 tag: TelegramMediaResourceFetchTag(statsCategory: statsCategory, userContentType: userContentType),
-                info: TelegramCloudMediaResourceFetchInfo(reference: reference, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground),
+                info: TelegramCloudMediaResourceFetchInfo(reference: reference, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground, preferLargeParts: preferLargeParts),
                 location: location,
                 contentType: userContentType,
                 isRandomAccessAllowed: isRandomAccessAllowed
@@ -118,7 +123,7 @@ public func fetchedMediaResource(
     } else {
         return mediaBox.fetchedResource(reference.resource, parameters: MediaResourceFetchParameters(
             tag: TelegramMediaResourceFetchTag(statsCategory: statsCategory, userContentType: userContentType),
-            info: TelegramCloudMediaResourceFetchInfo(reference: reference, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground),
+            info: TelegramCloudMediaResourceFetchInfo(reference: reference, preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation, continueInBackground: continueInBackground, preferLargeParts: preferLargeParts),
             location: location,
             contentType: userContentType,
             isRandomAccessAllowed: isRandomAccessAllowed

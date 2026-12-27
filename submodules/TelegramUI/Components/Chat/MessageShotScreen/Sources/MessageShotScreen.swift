@@ -504,9 +504,31 @@ private final class MessageShotSheetContent: CombinedComponent {
                             })
                         }
                     ))))
+                case .time:
+                    preferencesItems.append(AnyComponentWithIdentity(id: option.rawValue, component: AnyComponent(ListActionItemComponent(
+                        theme: theme,
+                        style: .glass,
+                        title: itemTitle(telepathStrings.shotOptionTitle(option)),
+                        leftIcon: leftIcon(shotOptionIconName(option)),
+                        icon: valueLabel(option.rawValue, telepathStrings.shotTimeValue(state.options)),
+                        accessory: .arrow,
+                        action: { [weak state] _ in
+                            guard let state, let controller = controller() as? MessageShotScreen else {
+                                return
+                            }
+                            controller.presentTimeSelection(settings: state.options, select: { [weak state] showTime, showDate in
+                                state?.update { options in
+                                    var options = options
+                                    options.showTime = showTime
+                                    options.showDate = showDate
+                                    return options
+                                }
+                            })
+                        }
+                    ))))
                 default:
                     // Only meaningful when the shot has messages of the account's own.
-                    if option == .incoming && !component.renderNode.hasOwnMessages {
+                    if (option == .incoming || option == .readMarks) && !component.renderNode.hasOwnMessages {
                         continue
                     }
                     guard let isOn = state.options.isOn(option) else {
@@ -963,6 +985,11 @@ public final class MessageShotScreen: ViewControllerComponentContainer {
         })
     }
 
+    fileprivate func presentTimeSelection(settings: TelepathShotSettings, select: @escaping (Bool, Bool) -> Void) {
+        let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
+        self.present(telepathShotTimeSheet(presentationData: presentationData, settings: settings, select: select), in: .window(.root))
+    }
+
     private func presentSelection(sourceView: UIView, options: [(title: String, isSelected: Bool, action: () -> Void)]) {
         let presentationData = self.context.sharedContext.currentPresentationData.with { $0 }
 
@@ -1298,5 +1325,7 @@ private func shotOptionIconName(_ option: TelepathShotSettings.Option) -> String
         return "Chat/Context Menu/Eye"
     case .time:
         return "Chat/Context Menu/Time"
+    case .readMarks:
+        return "Chat/Context Menu/Read"
     }
 }

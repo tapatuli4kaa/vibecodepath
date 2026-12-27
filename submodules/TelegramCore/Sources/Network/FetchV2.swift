@@ -491,7 +491,9 @@ private final class FetchImpl {
             #endif*/
             
             var isStory = false
+            var preferLargeParts = false // Telepath
             if let info = parameters?.info as? TelegramCloudMediaResourceFetchInfo {
+                preferLargeParts = info.preferLargeParts
                 switch info.reference {
                 case let .media(media, _):
                     if case .story = media {
@@ -503,7 +505,9 @@ private final class FetchImpl {
             }
             
             self.fastDownloads = network.engineKind == .rust
-            if isStory {
+            if preferLargeParts {
+                self.defaultPartSize = 1024 * 1024 // Telepath
+            } else if isStory {
                 self.defaultPartSize = 512 * 1024
             } else {
                 self.defaultPartSize = 128 * 1024

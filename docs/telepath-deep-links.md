@@ -260,6 +260,7 @@ profile and shows what it would change; nothing changes until "apply" is tapped 
 - `tp://settings/shot/comments`
 - `tp://settings/shot/views`
 - `tp://settings/shot/time`
+- `tp://settings/shot/read-marks`
 - `tp://settings/shot/sheet`
 
 ## messages ▸ exported chats

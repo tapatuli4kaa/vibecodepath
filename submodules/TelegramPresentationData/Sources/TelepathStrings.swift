@@ -42,7 +42,7 @@ public struct TelepathStrings {
     public var settingsJoinDatesInfo: String { return self.text("The profile of a group or channel shows when you joined it; a member's profile opened from a group or channel shows when they joined.", "В профиле группы или канала показывается, когда вы вступили или подписались, а в профиле участника, открытом из группы или канала, — когда вступил он.") }
 
     public func settingsVersion(_ version: String, _ build: String) -> String {
-        return "telepath \(version) (\(build))"
+        return "\(version) (\(build))"
     }
 
     // MARK: - Words where telegram names itself

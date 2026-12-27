@@ -1149,13 +1149,18 @@ public extension TelegramEngine {
                     let storeForwardInfo = currentMessage.forwardInfo.flatMap(StoreMessageForwardInfo.init)
                     var attributes = currentMessage.attributes
                     var data: [String: CodableEntry] = [:]
+                    // Telepath: an emptied attribute stays on the message. Every update goes through
+                    // `mergeMessageAttributes`, which puts the previous derived data back when the updated message has
+                    // none, so a removed value (a voice message's kept place, once it is heard) came back at once.
+                    var telepathHadDerivedData = false
                     if let index = attributes.firstIndex(where: { $0 is DerivedDataMessageAttribute }) {
                         data = (attributes[index] as? DerivedDataMessageAttribute)?.data ?? [:]
                         attributes.remove(at: index)
+                        telepathHadDerivedData = true
                     }
                     data = update(data)
                     
-                    if !data.isEmpty {
+                    if !data.isEmpty || telepathHadDerivedData {
                         attributes.append(DerivedDataMessageAttribute(data: data))
                     }
                     

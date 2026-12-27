@@ -171,6 +171,12 @@ public func stringForMessageTimestampStatus(
         timestamp = forwardInfo.date
     }
     
+    // Telepath: a shot says itself whether the day goes with the time.
+    let shotTime = message.attributes.first(where: { $0 is TelepathShotTimeMessageAttribute }) as? TelepathShotTimeMessageAttribute
+    if let shotTime {
+        displayFullDate = shotTime.showsDate && timestamp > 100000
+    }
+    
     if let sourceAuthorInfo = message.sourceAuthorInfo, let orignalDate = sourceAuthorInfo.orignalDate {
         timestamp = orignalDate
     }
@@ -226,7 +232,7 @@ public func stringForMessageTimestampStatus(
         localtime_r(&now, &timeinfoNow)
         
         if timeinfo.tm_year == timeinfoNow.tm_year {
-            if format != .full || isFullEditedDate, timeinfo.tm_yday == timeinfoNow.tm_yday {
+            if (format != .full && shotTime == nil) || isFullEditedDate, timeinfo.tm_yday == timeinfoNow.tm_yday {
                 if isFullEditedDate {
                     dayText = ""
                 } else {

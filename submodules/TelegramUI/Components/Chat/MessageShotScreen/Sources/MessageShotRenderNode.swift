@@ -298,7 +298,7 @@ public final class MessageShotRenderNode: ASDisplayNode {
         return self.context.sharedContext.makeChatMessageShotItem(
             context: self.context,
             messages: group.map { message in
-                return EngineMessage(telepathShotMessage(self.applyingHiddenText(messageForShot(message, options: options)), accountPeerId: self.context.account.peerId, showOwnMessagesAsIncoming: options.ownMessagesAsIncoming, showUserpics: options.showUserpics))
+                return EngineMessage(telepathShotMessage(self.applyingHiddenText(messageForShot(message, options: options)), accountPeerId: self.context.account.peerId, showOwnMessagesAsIncoming: options.ownMessagesAsIncoming, showUserpics: options.showUserpics, showDate: options.showDate))
             },
             theme: theme,
             strings: parameters.strings,
@@ -1111,6 +1111,7 @@ private func shotTheme(from theme: PresentationTheme, options: TelepathShotSetti
     )
     result.forceSync = true
     result.telepathHideMessageStatus = !options.showTime
+    result.telepathShotHidesReadMarks = !options.showReadMarks
     result.telepathForceMessageAuthorInfo = true
     result.telepathIsMessageShot = true
     result.telepathShotHidesAuthorNames = !options.showNames

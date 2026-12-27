@@ -17,6 +17,7 @@ STRINGS = ROOT / "submodules" / "TelegramPresentationData" / "Sources"
 
 # what belongs to one account or device, or is bookkeeping, and so stays out of profiles.
 LEFT_OUT = {
+    "appIcon",
     "defaultSendAsPeerId",
     "mediaOriginTargetId",
     "notificationsDisabledAccounts",

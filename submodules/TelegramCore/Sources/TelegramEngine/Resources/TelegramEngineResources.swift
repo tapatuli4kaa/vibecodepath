@@ -468,7 +468,8 @@ public extension TelegramEngine {
             statsCategory: MediaResourceStatsCategory = .generic,
             reportResultStatus: Bool = false,
             preferBackgroundReferenceRevalidation: Bool = false,
-            continueInBackground: Bool = false
+            continueInBackground: Bool = false,
+            preferLargeParts: Bool = false // Telepath
         ) -> Signal<FetchResourceSourceType, FetchResourceError> {
             return fetchedMediaResource(
                 mediaBox: self.account.postbox.mediaBox,
@@ -479,7 +480,8 @@ public extension TelegramEngine {
                 statsCategory: statsCategory,
                 reportResultStatus: reportResultStatus,
                 preferBackgroundReferenceRevalidation: preferBackgroundReferenceRevalidation,
-                continueInBackground: continueInBackground
+                continueInBackground: continueInBackground,
+                preferLargeParts: preferLargeParts
             )
         }
 

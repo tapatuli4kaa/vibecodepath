@@ -391,7 +391,7 @@ public final class GlobalControlPanelsContext {
                     
                     if let _ = accountFreezeConfiguration.freezeUntilDate {
                         return .single(.accountFreeze)
-                    } else if suggestions.contains(.starsSubscriptionLowBalance) {
+                    } else if !TelepathFlags.disableTelegramPurchases && suggestions.contains(.starsSubscriptionLowBalance) { // Telepath
                         if let starsSubscriptionsContext {
                             return starsSubscriptionsContext.state
                             |> map { state in
@@ -414,7 +414,7 @@ public final class GlobalControlPanelsContext {
                         return .single(.premiumGrace)
                     } else if suggestions.contains(.xmasPremiumGift) {
                         return .single(.xmasPremiumGift)
-                    } else if suggestions.contains(.annualPremium) || suggestions.contains(.upgradePremium) || suggestions.contains(.restorePremium), let inAppPurchaseManager = context.inAppPurchaseManager {
+                    } else if !TelepathFlags.disableTelegramPurchases && (suggestions.contains(.annualPremium) || suggestions.contains(.upgradePremium) || suggestions.contains(.restorePremium)), let inAppPurchaseManager = context.inAppPurchaseManager { // Telepath
                         return inAppPurchaseManager.availableProducts
                         |> map { products -> ChatListNotice? in
                             if products.count > 1 {

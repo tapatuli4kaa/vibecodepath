@@ -765,6 +765,10 @@ final class StarsTransactionsScreenComponent: Component {
             }
             
             let premiumConfiguration = PremiumConfiguration.with(appConfiguration: component.context.currentAppConfiguration.with { $0 })
+            // Telepath: stars are not bought for money: of the buttons only the ones that open the statistics (stars)
+            // and withdraw (ton) are left.
+            let telepathShowsOnlyStats = TelepathFlags.disableTelegramPurchases && !component.starsContext.ton
+            let telepathActionAvailable = !telepathShowsOnlyStats || withdrawAvailable
             let balanceSize = self.balanceView.update(
                 transition: .immediate,
                 component: AnyComponent(ListSectionComponent(
@@ -780,29 +784,29 @@ final class StarsTransactionsScreenComponent: Component {
                             count: self.starsState?.balance ?? StarsAmount.zero,
                             currency: component.starsContext.ton ? .ton : .stars,
                             rate: component.starsContext.ton ? self.revenueState?.usdRate : nil,
-                            actionTitle: component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),
-                            actionAvailable: (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
+                            actionTitle: telepathShowsOnlyStats ? environment.strings.Stars_Intro_Stats : component.starsContext.ton ? environment.strings.Ton_Withdraw : (withdrawAvailable ? environment.strings.Stars_Intro_BuyShort : environment.strings.Stars_Intro_Buy),
+                            actionAvailable: telepathActionAvailable && (!premiumConfiguration.areStarsDisabled && !premiumConfiguration.isPremiumDisabled) && (!component.starsContext.ton || tonWithdrawAvailable),
                             actionIsEnabled: true,
-                            actionIcon: component.starsContext.ton ? nil : PresentationResourcesItemList.itemListRoundTopupIcon(environment.theme),
+                            actionIcon: telepathShowsOnlyStats ? PresentationResourcesItemList.itemListStatsIcon(environment.theme) : component.starsContext.ton ? nil : PresentationResourcesItemList.itemListRoundTopupIcon(environment.theme),
                             action: { [weak self] in
                                 guard let self, let component = self.component else {
                                     return
                                 }
-                                if component.starsContext.ton {
+                                if component.starsContext.ton || telepathShowsOnlyStats {
                                     component.withdraw()
                                 } else {
                                     component.buy()
                                 }
                             },
-                            secondaryActionTitle: withdrawAvailable && !component.starsContext.ton ? environment.strings.Stars_Intro_Stats : nil,
-                            secondaryActionIcon: withdrawAvailable && !component.starsContext.ton ? PresentationResourcesItemList.itemListStatsIcon(environment.theme) : nil,
-                            secondaryAction: withdrawAvailable && !component.starsContext.ton ? { [weak self] in
+                            secondaryActionTitle: !telepathShowsOnlyStats && withdrawAvailable && !component.starsContext.ton ? environment.strings.Stars_Intro_Stats : nil,
+                            secondaryActionIcon: !telepathShowsOnlyStats && withdrawAvailable && !component.starsContext.ton ? PresentationResourcesItemList.itemListStatsIcon(environment.theme) : nil,
+                            secondaryAction: !telepathShowsOnlyStats && withdrawAvailable && !component.starsContext.ton ? { [weak self] in
                                 guard let self, let component = self.component else {
                                     return
                                 }
                                 component.withdraw()
                             } : nil,
-                            additionalAction: (premiumConfiguration.starsGiftsPurchaseAvailable && !premiumConfiguration.isPremiumDisabled && !component.starsContext.ton) ? AnyComponent(
+                            additionalAction: (!telepathShowsOnlyStats && premiumConfiguration.starsGiftsPurchaseAvailable && !premiumConfiguration.isPremiumDisabled && !component.starsContext.ton) ? AnyComponent(
                                 Button(
                                     content: AnyComponent(
                                         HStack([

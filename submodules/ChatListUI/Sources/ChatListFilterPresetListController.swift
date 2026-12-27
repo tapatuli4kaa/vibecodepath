@@ -296,13 +296,13 @@ private func chatListFilterPresetListControllerEntries(presentationData: Present
         var folderCount = 0
         for (filter, chatCount) in filtersWithAppliedOrder(filters: filters, order: updatedFilterOrder) {
             if case .allChats = filter {
-                // Telepath: the row names the tab as `TelepathFlags.allChatsTitle` does in the strip ("All" when short).
+                // Telepath: the row names the tab as the strip does (`TelepathFlags.allChatsTitle`).
                 let allChatsText: String
                 switch allChatsTitle {
-                case .short:
+                case .automatic, .short:
                     allChatsText = presentationData.strings.ChatList_Tabs_All
-                case .automatic, .long:
-                    allChatsText = presentationData.strings.ChatList_FolderAllChats
+                case .long:
+                    allChatsText = presentationData.strings.ChatList_Tabs_AllChats
                 }
                 entries.append(.preset(index: PresetIndex(value: entries.count), title: ChatFolderTitle(text: allChatsText, entities: [], enableAnimations: true), label: "", preset: filter, canBeReordered: filters.count > 1, canBeDeleted: false, isEditing: state.isEditing, isAllChats: true, isDisabled: false, displayTags: effectiveDisplayTags == true))
             }

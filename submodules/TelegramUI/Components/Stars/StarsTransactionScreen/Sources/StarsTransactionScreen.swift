@@ -2237,7 +2237,8 @@ private final class PeerCellComponent: Component {
                 transition: .immediate,
                 component: AnyComponent(
                     MultilineTextComponent(
-                        text: .plain(NSAttributedString(string: peerName, font: Font.regular(15.0), textColor: component.theme.list.itemAccentColor, paragraphAlignment: .left))
+                        // Telepath: a stand-in for an invisible name is italic and paler, as everywhere.
+                        text: .plain(telepathFallbackNameStyled(NSAttributedString(string: peerName, font: Font.regular(15.0), textColor: component.theme.list.itemAccentColor, paragraphAlignment: .left), isFallback: component.peer?.telepathNameIsFallback ?? false))
                     )
                 ),
                 environment: {},

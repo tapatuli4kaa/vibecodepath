@@ -5,11 +5,15 @@ load("@rules_cc//cc:objc_library.bzl", "objc_library")
 headers = [
     "decode.h",
     "encode.h",
+    "mux.h",
+    "mux_types.h",
     "types.h",
 ]
 
+# Telepath: libwebpmux has the animated WebP encoder, for the chat export's stickers (`WebPAnimatedEncoder`).
 libs = [
     "webp",
+    "webpmux",
     "sharpyuv",
 ]
 

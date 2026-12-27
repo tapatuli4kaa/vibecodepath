@@ -1337,6 +1337,9 @@ private final class DemoSheetContent: CombinedComponent {
             var buttonAnimationName: String?
             if state.isPremium == true {
                 buttonText = strings.Common_OK
+            } else if TelepathFlags.disableTelegramPurchases {
+                // Telepath: nothing to subscribe to, the page only shows the feature.
+                buttonText = strings.Common_Close
             } else {
                 switch component.source {
                 case let .intro(price):
@@ -1445,7 +1448,7 @@ private final class DemoSheetContent: CombinedComponent {
                             return
                         }
                         component.dismiss()
-                        if let state = state, state.isPremium == false {
+                        if let state = state, state.isPremium == false && !TelepathFlags.disableTelegramPurchases { // Telepath
                             component.action()
                         }
                     }

@@ -329,6 +329,8 @@ private final class SendInviteLinkContentComponent: Component {
                 contentHeight += premiumTextSize.height
                 contentHeight += 22.0
                 
+                // Telepath: the premium button only leads to a subscription.
+                if !TelepathFlags.disableTelegramPurchases {
                 let premiumButtonGradientColors = [
                     UIColor(rgb: 0x0077ff),
                     UIColor(rgb: 0x6b93ff),
@@ -371,6 +373,7 @@ private final class SendInviteLinkContentComponent: Component {
                     premiumItemsTransition.setFrame(view: premiumButtonView, frame: premiumButtonFrame)
                 }
                 contentHeight += premiumButtonSize.height
+                }
                 
                 if hasInviteSection {
                     let premiumSeparatorText: ComponentView<Empty>

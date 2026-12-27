@@ -20,6 +20,8 @@ swift_library(
         "//submodules/SolidRoundedButtonNode:SolidRoundedButtonNode",
         "//submodules/OverlayStatusController:OverlayStatusController",
         "//submodules/TelegramUI/Components/AlertComponent",
+        # Telepath: message times (`telepathShotTimeSheet`).
+        "//submodules/TextFormat:TextFormat",
     ],
     visibility = [
         "//visibility:public",

@@ -35,6 +35,18 @@ extension TelepathStrings {
     public var shotSizeAsInChat: String { return self.text("As in Chat", "Как в чате") }
     public var shotSizeLarge: String { return self.text("Large", "Крупный") }
 
+    public var shotTimeSheetText: String { return self.text("What the time looks like on a shot. Seconds are shown when they are turned on for message bubbles in the client settings.", "Как выглядит время на снимке. Секунды показываются, если они включены для сообщений в настройках клиента.") }
+    public var shotTimeHidden: String { return self.text("Don't Show", "Не показывать") }
+    public var shotTimeOnly: String { return self.text("Time", "Время") }
+    public var shotTimeWithDate: String { return self.text("Date and Time", "Дата и время") }
+
+    public func shotTimeValue(_ settings: TelepathShotSettings) -> String {
+        if !settings.showTime {
+            return self.shotOff
+        }
+        return settings.showDate ? self.shotTimeWithDate : self.shotTimeOnly
+    }
+
     public func shotMessageSizeTitle(_ value: Int32) -> String {
         switch TelepathShotSettings.clampedMessageSize(value) {
         case 1:
@@ -81,7 +93,9 @@ extension TelepathStrings {
         case .views:
             return self.text("Views", "Просмотры")
         case .time:
-            return self.text("Time and Read Marks", "Время и отметки о прочтении")
+            return self.text("Time", "Время")
+        case .readMarks:
+            return self.text("Read Marks", "Отметки о прочтении")
         }
     }
 

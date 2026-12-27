@@ -1051,7 +1051,7 @@ public final class ChatEmptyNodePremiumRequiredChatContent: ASDisplayNode, ChatE
     
     public init(context: AccountContext, interaction: ChatPanelInterfaceInteraction?, stars: Int64?) {
         let premiumConfiguration = PremiumConfiguration.with(appConfiguration: context.currentAppConfiguration.with { $0 })
-        self.isPremiumDisabled = premiumConfiguration.isPremiumDisabled
+        self.isPremiumDisabled = premiumConfiguration.isPremiumDisabled || TelepathFlags.disableTelegramPurchases // Telepath
         self.stars = stars
         
         self.interaction = interaction

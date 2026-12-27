@@ -422,7 +422,7 @@ public func telepathChatExportSettingsController(
             configuration: ChatTimerScreen.Configuration(
                 style: .default,
                 title: { _ in isFrom ? strings.exportFromDate : strings.exportToDate },
-                picker: .dateTime,
+                picker: .telepathDateTimeSeconds,
                 currentValue: Int32(clamping: Int64(((isFrom ? configuration.fromDate : configuration.toDate) ?? today).timeIntervalSince1970)),
                 minimumDate: isFrom ? beginning : (configuration.fromDate ?? beginning),
                 maximumDate: isFrom ? (configuration.toDate ?? today) : today,

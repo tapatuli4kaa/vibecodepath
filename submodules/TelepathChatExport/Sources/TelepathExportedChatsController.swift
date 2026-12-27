@@ -177,7 +177,7 @@ private func telepathExportedChatsSubtitle(entry: TelepathExportedChat, presenta
     let dateFormatter = DateFormatter()
     dateFormatter.locale = Locale.current
     dateFormatter.dateStyle = .medium
-    dateFormatter.timeStyle = .short
+    dateFormatter.timeStyle = .medium
     let dateString = dateFormatter.string(from: Date(timeIntervalSince1970: TimeInterval(entry.date)))
     let sizeString = dataSizeString(entry.size, formatting: DataSizeStringFormatting(strings: presentationData.strings, decimalSeparator: presentationData.dateTimeFormat.decimalSeparator))
     return "\(dateString) · \(sizeString)"

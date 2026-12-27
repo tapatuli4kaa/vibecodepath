@@ -639,7 +639,8 @@ public enum DeviceMetrics: CaseIterable, Equatable {
         case .iPhoneX, .iPhone12Mini, .iPhone13Mini:
             return false
         default:
-            return self.hasTopNotch
+            // Telepath: under the island too.
+            return self.hasTopNotch || self.hasDynamicIsland
         }
     }
 }

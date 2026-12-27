@@ -1179,7 +1179,7 @@ final class GiftOptionsScreenComponent: Component {
                         
             let premiumConfiguration = PremiumConfiguration.with(appConfiguration: component.context.currentAppConfiguration.with { $0 })
             
-            let isPremiumDisabled = premiumConfiguration.isPremiumDisabled || state.disallowedGifts?.contains(.premium) == true
+            let isPremiumDisabled = premiumConfiguration.isPremiumDisabled || state.disallowedGifts?.contains(.premium) == true || (TelepathFlags.disableTelegramPurchases && state.premiumProducts?.isEmpty == true) // Telepath: no option in stars
             let isSelfGift = component.peerId == component.context.account.peerId
             let isChannelGift = component.peerId.namespace == Namespaces.Peer.CloudChannel
             
@@ -1527,7 +1527,7 @@ final class GiftOptionsScreenComponent: Component {
                     var itemFrame = CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: premiumOptionSize)
                     
                     for product in premiumProducts {
-                        if let _ = product.starsPrice {
+                        if let _ = product.starsPrice, !TelepathFlags.disableTelegramPurchases { // Telepath: the price in stars is on the button
                             premiumOptionSize.height = 178.0 + 23.0
                         }
                         
@@ -1557,7 +1557,13 @@ final class GiftOptionsScreenComponent: Component {
                         }
                         
                         var label: String?
-                        if showStarPrice {
+                        var price = product.price
+                        if TelepathFlags.disableTelegramPurchases {
+                            // Telepath: the button shows the price in stars, as on the other gifts.
+                            if let starsPrice = product.starsPrice {
+                                price = "# \(presentationStringsFormattedNumber(Int32(starsPrice), environment.dateTimeFormat.groupingSeparator))"
+                            }
+                        } else if showStarPrice {
                             if let starsPrice = product.starsPrice {
                                 label = strings.Gift_Options_Premium_OrStars("**#\(presentationStringsFormattedNumber(Int32(starsPrice), environment.dateTimeFormat.groupingSeparator))**").string
                             }
@@ -1569,7 +1575,7 @@ final class GiftOptionsScreenComponent: Component {
                             theme: theme,
                             strings: environment.strings,
                             peer: nil,
-                            subject: .premium(months: product.months, price: product.price),
+                            subject: .premium(months: product.months, price: price),
                             title: title,
                             subtitle: strings.Gift_Options_Premium_Premium,
                             label: label,
@@ -1933,7 +1939,25 @@ final class GiftOptionsScreenComponent: Component {
                     self.disallowedGifts = disallowedGifts ?? []
                 }
                 if peerId != context.account.peerId {
-                    if availableProducts.isEmpty {
+                    if TelepathFlags.disableTelegramPurchases {
+                        // Telepath: premium is given for stars only, so the options are the ones telegram prices in stars.
+                        self.premiumProducts = premiumOptions.filter({ $0.currency == "XTR" }).sorted(by: { $0.months < $1.months }).map { option in
+                            // the id tells the options apart in the list; no store product goes by it.
+                            let starsOption = CachedPremiumGiftOption(
+                                months: option.months,
+                                currency: option.currency,
+                                amount: option.amount,
+                                botUrl: "",
+                                storeProductId: "telepath.stars.\(option.months)"
+                            )
+                            return PremiumGiftProduct(
+                                giftOption: starsOption,
+                                starsGiftOption: option,
+                                storeProduct: nil,
+                                discount: nil
+                            )
+                        }
+                    } else if availableProducts.isEmpty {
                         var premiumProducts: [PremiumGiftProduct] = []
                         for option in premiumOptions {
                             if option.currency == "XTR" {

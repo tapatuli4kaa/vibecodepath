@@ -907,6 +907,10 @@ private func preparedContactListNodeTransition(context: AccountContext, presenta
             }
         }
     }
+    // Telepath: one letter is no index: with a single section of contacts it stayed at the edge of the screen alone.
+    if indexSections.count < 2 {
+        indexSections = []
+    }
     
     var scrollToItem: ListViewScrollToItem?
     if firstTime && shouldFixScroll && toEntries.count >= 1 {
@@ -1322,7 +1326,17 @@ public final class ContactListNode: ASDisplayNode {
         }, authorize: {
             authorizeImpl?()
         }, suppressWarning: { [weak self] in
-            self?.suppressPermissionWarning?()
+            guard let self else {
+                return
+            }
+            if let suppressPermissionWarning = self.suppressPermissionWarning {
+                suppressPermissionWarning()
+            } else {
+                // Telepath: only the Contacts tab handled this button; in the lists contacts are picked from it did nothing.
+                self.context.sharedContext.presentContactsWarningSuppression(context: self.context, present: { c, a in
+                    self.context.sharedContext.mainWindow?.present(c, on: .root)
+                })
+            }
         }, openPeer: { [weak self] peer, action, sourceNode, gesture in
             if let strongSelf = self {
                 if strongSelf.multipleSelection {
@@ -2270,7 +2284,8 @@ public final class ContactListNode: ASDisplayNode {
     
     public override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
         let result = super.hitTest(point, with: event)
-        if self.indexNode.frame.contains(point) {
+        // Telepath: an index without letters takes no touches from the list under it.
+        if self.indexNode.isUserInteractionEnabled && self.indexNode.frame.contains(point) {
             return self.indexNode.view
         }
         return result

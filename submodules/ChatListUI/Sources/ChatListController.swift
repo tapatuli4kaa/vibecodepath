@@ -6834,7 +6834,8 @@ public func presentChatListTabBarMenu(
         if isFolderOpen {
             items.append(.separator)
             
-            items.append(.action(ContextMenuActionItem(text: presentationData.strings.ChatList_FolderAllChats, icon: { theme in
+            // Telepath: named as the tab is.
+            items.append(.action(ContextMenuActionItem(text: TelepathFlags.allChatsTitle == .long ? presentationData.strings.ChatList_Tabs_AllChats : presentationData.strings.ChatList_Tabs_All, icon: { theme in
                 return generateTintedImage(image: UIImage(bundleImageName: "Chat/Context Menu/Chats"), color: theme.contextMenu.primaryColor)
             }, action: { c, f in
                 f(.dismissWithoutContent)

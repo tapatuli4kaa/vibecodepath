@@ -149,7 +149,8 @@ private final class GiftSetupScreenComponent: Component {
         
         private var hideName = false
         private var includeUpgrade = false
-        private var payWithStars = false
+        // Telepath: always, while nothing is bought for money.
+        private var payWithStars = TelepathFlags.disableTelegramPurchases
         
         private var inProgress = false
                         
@@ -375,7 +376,7 @@ private final class GiftSetupScreenComponent: Component {
                         )
                         environment.controller()?.present(controller, in: .window(.root))
                     }
-                } else {
+                } else if !TelepathFlags.disableTelegramPurchases { // Telepath
                     self.proceedWithPremiumGift()
                 }
             case .starGift:
@@ -1469,7 +1470,9 @@ private final class GiftSetupScreenComponent: Component {
                                 entities: generateChatInputTextEntities(textInputText),
                                 upgradeStars: self.includeUpgrade ? upgradeStars : nil,
                                 chargeStars: nil,
-                                bottomInset: max(0.0, inputBottomInset)
+                                bottomInset: max(0.0, inputBottomInset),
+                                // Telepath: the field's height with its place over the preview's bottom, and a gap over it.
+                                minimumBubbleBottomSpacing: inputPanelSize.height > 0.0 ? inputPanelSize.height + inputPanelInset - 6.0 + 14.0 : 0.0
                             ),
                             params: listItemParams
                         )
@@ -1567,7 +1570,8 @@ private final class GiftSetupScreenComponent: Component {
             switch component.subject {
             case let .premium(product):
                 let balance = component.context.starsContext?.currentState?.balance.value ?? 0
-                if let starsPrice = product.starsPrice { //}, balance >= starsPrice {
+                // Telepath: with stars as the only way to pay there is nothing to switch.
+                if !TelepathFlags.disableTelegramPurchases, let starsPrice = product.starsPrice { //}, balance >= starsPrice {
                     let balanceString = presentationStringsFormattedNumber(Int32(balance), environment.dateTimeFormat.groupingSeparator)
                     
                     let starsFooterRawString = environment.strings.Gift_Send_PayWithStars_Info("# \(balanceString)").string

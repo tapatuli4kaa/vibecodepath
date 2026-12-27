@@ -572,7 +572,11 @@ private final class MultipartFetchManager {
             }
         }
         
-        if isStory {
+        if let info = parameters?.info as? TelegramCloudMediaResourceFetchInfo, info.preferLargeParts {
+            // Telepath
+            self.defaultPartSize = 1024 * 1024
+            self.parallelParts = (size ?? 0) > 1024 * 1024 ? 4 : 1
+        } else if isStory {
             self.defaultPartSize = 512 * 1024
             if let size = size, size > self.defaultPartSize {
                 self.parallelParts = 4

@@ -1220,7 +1220,12 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
         case .starsGiveaway:
             badgeCount = Int32(state.stars) / 500
         }
-        let footerItem = CreateGiveawayFooterItem(theme: presentationData.theme, title: state.mode == .gift ? presentationData.strings.BoostGift_GiftPremium : presentationData.strings.BoostGift_StartGiveaway, badgeCount: badgeCount, isLoading: state.updating, action: {
+        // Telepath: a giveaway that has to be paid for has no button; a prepaid one is started as before.
+        var telepathShowsButton = true
+        if TelepathFlags.disableTelegramPurchases, case .generic = subject {
+            telepathShowsButton = false
+        }
+        let footerItem: ItemListControllerFooterItem? = !telepathShowsButton ? nil : CreateGiveawayFooterItem(theme: presentationData.theme, title: state.mode == .gift ? presentationData.strings.BoostGift_GiftPremium : presentationData.strings.BoostGift_StartGiveaway, badgeCount: badgeCount, isLoading: state.updating, action: {
             if case .prepaid = subject {
                 let alertController = textAlertController(context: context, title: presentationData.strings.BoostGift_StartConfirmation_Title, text: presentationData.strings.BoostGift_StartConfirmation_Text, actions: [TextAlertAction(type: .genericAction, title: presentationData.strings.Common_Cancel, action: {}), TextAlertAction(type: .defaultAction, title: presentationData.strings.BoostGift_StartConfirmation_Start, action: {
                     buyActionImpl?()
@@ -1296,6 +1301,10 @@ public func createGiveawayController(context: AccountContext, updatedPresentatio
     }
     
     buyActionImpl = { [weak controller] in
+        // Telepath
+        if TelepathFlags.disableTelegramPurchases, case .generic = subject {
+            return
+        }
         let isGroup = isGroupValue.with { $0 }
         
         let state = stateValue.with { $0 }

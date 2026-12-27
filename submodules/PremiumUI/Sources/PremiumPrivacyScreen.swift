@@ -280,6 +280,8 @@ private final class SheetContent: CombinedComponent {
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: contentSize.height + actionButton.size.height / 2.0))
             )
             contentSize.height += actionButton.size.height
+            // Telepath: no way to subscribe here, only the free one.
+            if !TelepathFlags.disableTelegramPurchases {
             contentSize.height += 22.0
                         
             let orText = orText.update(
@@ -381,6 +383,7 @@ private final class SheetContent: CombinedComponent {
                 .position(CGPoint(x: context.availableSize.width / 2.0, y: contentSize.height + premiumButton.size.height / 2.0))
             )
             contentSize.height += premiumButton.size.height
+            }
             contentSize.height += buttonInsets.bottom
                 
             state.playAnimationIfNeeded()

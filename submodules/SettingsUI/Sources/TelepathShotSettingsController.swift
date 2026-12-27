@@ -9,7 +9,7 @@ import PresentationDataUtils
 import AccountContext
 
 // Telepath: settings ▸ telepath ▸ messages ▸ shot: the shot (a picture of messages), what it shows and how it looks,
-// and which switches its sheet offers. rows have no icons; option rows pick from a menu anchored to the row.
+// and which switches its sheet offers. rows have no icons; option rows pick from a menu anchored to the row, the time's from a sheet.
 
 private enum TelepathShotSettingsRow: Equatable {
     case header(String)
@@ -147,6 +147,8 @@ private func telepathShotOptionDeepLink(_ option: TelepathShotSettings.Option) -
         return telepathRow(deepLink: "shot/views")
     case .time:
         return telepathRow(deepLink: "shot/time")
+    case .readMarks:
+        return telepathRow(deepLink: "shot/read-marks")
     }
 }
 
@@ -181,6 +183,8 @@ private func telepathShotSettingsEntries(strings: TelepathStrings, presentationS
             row = .choice(strings.shotOptionTitle(option), telepathShotThemeTitle(settings.theme, strings: presentationStrings))
         case .quality:
             row = .choice(strings.shotOptionTitle(option), strings.shotMessageSizeTitle(settings.messageSize))
+        case .time:
+            row = .choice(strings.shotOptionTitle(option), strings.shotTimeValue(settings))
         default:
             row = .toggle(strings.shotOptionTitle(option), settings.isOn(option) ?? false)
         }
@@ -202,6 +206,7 @@ public func telepathShotSettingsController(context: AccountContext) -> ViewContr
 /// Telepath: the shot's settings page. `focus`, a tp://settings link's row.
 func telepathShotSettingsController(context: AccountContext, focus: TelepathSettingsFocus?) -> ViewController {
     var pushImpl: ((ViewController) -> Void)?
+    var presentImpl: ((ViewController) -> Void)?
     var presentMenuImpl: ((Int32, [TelepathPickerOption]) -> Void)?
 
     let arguments = TelepathShotSettingsArguments(toggle: { id, value in
@@ -238,6 +243,13 @@ func telepathShotSettingsController(context: AccountContext, focus: TelepathSett
                     TelepathFlags.shotSettings = updated
                 })
             })
+        case .time:
+            presentImpl?(telepathShotTimeSheet(presentationData: presentationData, settings: settings, select: { showTime, showDate in
+                var updated = TelepathFlags.shotSettings
+                updated.showTime = showTime
+                updated.showDate = showDate
+                TelepathFlags.shotSettings = updated
+            }))
         default:
             break
         }
@@ -259,6 +271,9 @@ func telepathShotSettingsController(context: AccountContext, focus: TelepathSett
     let controller = ItemListController(context: context, state: signal)
     pushImpl = { [weak controller] c in
         controller?.push(c)
+    }
+    presentImpl = { [weak controller] c in
+        controller?.present(c, in: .window(.root))
     }
     presentMenuImpl = { [weak controller] id, options in
         guard let controller, let sourceNode = controller.itemNode(forTag: TelepathShotSettingsRowTag(id: id)) as? ItemListDisclosureItemNode else {

@@ -1592,8 +1592,10 @@ public final class PresentationTheme: Equatable {
     public var forceSync: Bool = false
     // Telepath: the shot (a picture of messages). these ride on a private copy of the theme, the one value the shot's
     // preview items take end to end, and are never set on the app's own theme.
-    /// No time and read marks on the bubbles.
+    /// No time on the bubbles.
     public var telepathHideMessageStatus: Bool = false
+    /// No check marks on own messages.
+    public var telepathShotHidesReadMarks: Bool = false
     /// The bubble is drawn for a shot: no translate button, no play button over a looping video, no GIF label.
     public var telepathIsMessageShot: Bool = false
     /// The sender's avatar and name on every incoming bubble, also where the chat leaves them out (a one-to-one

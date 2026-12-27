@@ -88,6 +88,125 @@ private final class TimerDatePickerView: UIDatePicker, TimerPickerView {
     }
 }
 
+/// Telepath: a day and a time down to the second: the system's day wheels over three wheels of hours, minutes and
+/// seconds. The value stays within the bounds.
+private final class TelepathSecondsDatePickerView: UIView, TimerPickerView, UIPickerViewDataSource, UIPickerViewDelegate {
+    static let dayHeight: CGFloat = 200.0
+    static let timeHeight: CGFloat = 140.0
+
+    private let dayPicker = TimerDatePickerView()
+    private let timePicker = TimerCustomPickerView()
+    private let calendar = Calendar.current
+    private let minimumDate: Date?
+    private let maximumDate: Date?
+    private let textColor: UIColor
+    private let strings: PresentationStrings
+
+    private(set) var date: Date
+    var changed: (() -> Void)?
+
+    init(date: Date, minimumDate: Date?, maximumDate: Date?, textColor: UIColor, strings: PresentationStrings) {
+        self.date = date
+        self.minimumDate = minimumDate
+        self.maximumDate = maximumDate
+        self.textColor = textColor
+        self.strings = strings
+
+        super.init(frame: CGRect())
+
+        self.dayPicker.datePickerMode = .date
+        self.dayPicker.locale = localeWithStrings(strings)
+        if #available(iOS 13.4, *) {
+            self.dayPicker.preferredDatePickerStyle = .wheels
+        }
+        // whole days here; the bounds' own time is applied to the whole value.
+        self.dayPicker.minimumDate = minimumDate.flatMap { self.calendar.startOfDay(for: $0) }
+        self.dayPicker.maximumDate = maximumDate
+        self.dayPicker.setValue(textColor, forKey: "textColor")
+        self.dayPicker.setValue(false, forKey: "highlightsToday")
+        self.dayPicker.selectorColor = textColor.withMultipliedAlpha(0.18)
+        self.dayPicker.addTarget(self, action: #selector(self.valueChanged), for: .valueChanged)
+        self.addSubview(self.dayPicker)
+
+        self.timePicker.dataSource = self
+        self.timePicker.delegate = self
+        self.timePicker.selectorColor = textColor.withMultipliedAlpha(0.18)
+        self.addSubview(self.timePicker)
+
+        self.apply(date, animated: false)
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+
+        self.dayPicker.frame = CGRect(origin: CGPoint(), size: CGSize(width: self.bounds.width, height: TelepathSecondsDatePickerView.dayHeight))
+        let timeWidth = min(260.0, self.bounds.width)
+        self.timePicker.frame = CGRect(origin: CGPoint(x: floor((self.bounds.width - timeWidth) / 2.0), y: TelepathSecondsDatePickerView.dayHeight), size: CGSize(width: timeWidth, height: TelepathSecondsDatePickerView.timeHeight))
+    }
+
+    private func apply(_ value: Date, animated: Bool) {
+        var value = value
+        if let minimumDate = self.minimumDate, value < minimumDate {
+            value = minimumDate
+        }
+        if let maximumDate = self.maximumDate, value > maximumDate {
+            value = maximumDate
+        }
+        self.date = value
+        self.dayPicker.setDate(value, animated: animated)
+        let components = self.calendar.dateComponents([.hour, .minute, .second], from: value)
+        for (index, row) in [components.hour ?? 0, components.minute ?? 0, components.second ?? 0].enumerated() {
+            if self.timePicker.selectedRow(inComponent: index) != row {
+                self.timePicker.selectRow(row, inComponent: index, animated: animated)
+            }
+        }
+    }
+
+    @objc private func valueChanged() {
+        var components = self.calendar.dateComponents([.year, .month, .day], from: self.dayPicker.date)
+        components.hour = self.timePicker.selectedRow(inComponent: 0)
+        components.minute = self.timePicker.selectedRow(inComponent: 1)
+        components.second = self.timePicker.selectedRow(inComponent: 2)
+        self.apply(self.calendar.date(from: components) ?? self.dayPicker.date, animated: true)
+        self.changed?()
+    }
+
+    func numberOfComponents(in pickerView: UIPickerView) -> Int {
+        return 3
+    }
+
+    func pickerView(_ pickerView: UIPickerView, numberOfRowsInComponent component: Int) -> Int {
+        return component == 0 ? 24 : 60
+    }
+
+    func pickerView(_ pickerView: UIPickerView, viewForRow row: Int, forComponent component: Int, reusing view: UIView?) -> UIView {
+        let label = (view as? UILabel) ?? UILabel()
+        label.font = Font.regular(23.0)
+        label.textColor = self.textColor
+        label.textAlignment = .center
+        label.text = row < 10 ? "0\(row)" : "\(row)"
+        let seconds: Int32
+        switch component {
+        case 0:
+            seconds = 3600
+        case 1:
+            seconds = 60
+        default:
+            seconds = 1
+        }
+        label.accessibilityLabel = timeIntervalString(strings: self.strings, value: Int32(row) * seconds)
+        return label
+    }
+
+    func pickerView(_ pickerView: UIPickerView, didSelectRow row: Int, inComponent component: Int) {
+        self.valueChanged()
+    }
+}
+
 private let digitsCharacterSet = CharacterSet(charactersIn: "0123456789")
 private let nondigitsCharacterSet = CharacterSet(charactersIn: "0123456789").inverted
 
@@ -265,6 +384,7 @@ public final class ChatTimerPickerContentComponent: Component {
                 case timeOfDay
                 case date
                 case dateTime
+                case telepathDateTimeSeconds
                 case fixedValues(values: [Int32], selectionStrategy: ChatTimerScreen.Configuration.FixedSelectionStrategy)
             }
 
@@ -316,6 +436,8 @@ public final class ChatTimerPickerContentComponent: Component {
                 picker = .date
             case .dateTime:
                 picker = .dateTime
+            case .telepathDateTimeSeconds:
+                picker = .telepathDateTimeSeconds
             case let .fixedValues(values, selectionStrategy, _):
                 picker = .fixedValues(values: values, selectionStrategy: selectionStrategy)
             }
@@ -354,6 +476,11 @@ public final class ChatTimerPickerContentComponent: Component {
                     return nil
                 }
                 return values[row]
+            case .telepathDateTimeSeconds:
+                guard let pickerView = pickerView as? TelepathSecondsDatePickerView else {
+                    return nil
+                }
+                return Int32(clamping: Int64(pickerView.date.timeIntervalSince1970))
             case .timeOfDay, .date, .dateTime:
                 guard let pickerView = pickerView as? TimerDatePickerView else {
                     return nil
@@ -457,6 +584,19 @@ public final class ChatTimerPickerContentComponent: Component {
                     initialDate = maximumDate
                 }
                 pickerView.date = initialDate
+                self.addSubview(pickerView)
+                self.pickerView = pickerView
+            case .telepathDateTimeSeconds:
+                let pickerView = TelepathSecondsDatePickerView(
+                    date: configuration.currentValue.flatMap { Date(timeIntervalSince1970: Double($0)) } ?? Date(),
+                    minimumDate: configuration.minimumDate,
+                    maximumDate: configuration.maximumDate,
+                    textColor: self.pickerTextColor(configuration: configuration, theme: theme),
+                    strings: strings
+                )
+                pickerView.changed = { [weak self] in
+                    self?.datePickerChanged()
+                }
                 self.addSubview(pickerView)
                 self.pickerView = pickerView
             case .dateTime:
@@ -610,7 +750,10 @@ public final class ChatTimerPickerContentComponent: Component {
 
             var contentHeight: CGFloat = 68.0
 
-            let pickerHeight: CGFloat = 216.0
+            var pickerHeight: CGFloat = 216.0
+            if case .telepathDateTimeSeconds = component.configuration.picker {
+                pickerHeight = TelepathSecondsDatePickerView.dayHeight + TelepathSecondsDatePickerView.timeHeight // Telepath
+            }
             if let pickerView = self.pickerView {
                 transition.setFrame(view: pickerView as UIView, frame: CGRect(origin: CGPoint(x: 0.0, y: contentHeight), size: CGSize(width: availableSize.width, height: pickerHeight)))
             }
@@ -709,7 +852,7 @@ public final class ChatTimerPickerContentComponent: Component {
             switch configuration.picker {
             case let .fixedValues(values, _, _):
                 return values.count
-            case .timeOfDay, .date, .dateTime:
+            case .timeOfDay, .date, .dateTime, .telepathDateTimeSeconds:
                 return 0
             }
         }
@@ -731,7 +874,7 @@ public final class ChatTimerPickerContentComponent: Component {
             case let .fixedValues(values, _, formatter):
                 let value = values[row]
                 itemView.value = (value, formatter(component.strings, value))
-            case .timeOfDay, .date, .dateTime:
+            case .timeOfDay, .date, .dateTime, .telepathDateTimeSeconds:
                 break
             }
 
@@ -990,6 +1133,8 @@ public final class ChatTimerScreen: ViewControllerComponentContainer {
             case timeOfDay
             case date
             case dateTime
+            /// Telepath: `dateTime` with seconds.
+            case telepathDateTimeSeconds
             case fixedValues(
                 values: [Int32],
                 selectionStrategy: FixedSelectionStrategy,

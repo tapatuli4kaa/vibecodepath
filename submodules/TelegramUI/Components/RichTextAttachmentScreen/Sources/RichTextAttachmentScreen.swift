@@ -414,7 +414,7 @@ public class RichTextAttachmentScreen: ViewControllerComponentContainer, Attachm
 
         let strings = self.context.sharedContext.currentPresentationData.with { $0 }.strings
         var actions: [TextAlertAction] = []
-        if !componentView.isSecretChat {
+        if !componentView.isSecretChat && !TelepathFlags.disableTelegramPurchases { // Telepath
             actions.append(TextAlertAction(type: .defaultAction, title: strings.RichText_SubscribeToPremium, action: { [weak self] in
                 guard let self else {
                     return

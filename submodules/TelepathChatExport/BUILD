@@ -29,6 +29,7 @@ swift_library(
         "//submodules/OverlayStatusController",
         "//submodules/UndoUI",
         "//submodules/UrlHandling",
+        "//submodules/WebPBinding",
         "//submodules/TelegramUI/Components/ChatTimerScreen",
         "//submodules/TelegramUI/Components/LegacyChatHeaderPanelComponent",
         "//submodules/TelegramUI/Components/SliderComponent",

@@ -9,6 +9,7 @@ import SwiftSignalKit
 import TelegramCore
 import TelegramPresentationData
 import TelegramStringFormatting
+import WebPBinding
 
 // telepath: chat export (telepath ▸ messages ▸ chat export). a chat's whole history, read through the requests the chat
 // itself uses, rendered into a self-contained html page with the media picked in the export's sheet, and kept under
@@ -790,7 +791,9 @@ public final class TelepathChatExportManager {
         download.disposables.add(operation.context.engine.resources.fetch(
             reference: item.reference,
             userLocation: .peer(operation.peerId),
-            userContentType: telepathChatExportContentType(item.kind)
+            userContentType: telepathChatExportContentType(item.kind),
+            // the export wants whole files, not a quick first byte: larger parts take far fewer round trips.
+            preferLargeParts: true
         ).startStrict(error: { [weak self, weak operation] _ in
             guard let self, let operation else {
                 return
@@ -873,16 +876,29 @@ public final class TelepathChatExportManager {
             var mimeType = item.mimeType
             if item.rendering == .tgs {
                 // telepath: animated stickers, gifts and custom emoji are drawn here by the client's own lottie
-                // renderer into a still png, which any browser shows; the archive keeps no tgs a page cannot play.
+                // renderer into an animated webp, which any browser plays; the archive keeps no tgs a page cannot play.
+                // one that cannot be animated becomes a still png.
                 let side: CGFloat
                 if case .customEmoji = item.role {
                     side = 100.0
                 } else {
                     side = 320.0
                 }
+                let webpName = ((targetName as NSString).deletingPathExtension as String) + ".webp"
                 let pngName = ((targetName as NSString).deletingPathExtension as String) + ".png"
                 let pngURL = operation.mediaDirectory.appendingPathComponent(pngName)
-                if let tgsData = telepathChatExportReadSource(source), telepathChatExportRenderStickerStill(
+                let tgsData = telepathChatExportReadSource(source)
+                if let tgsData, telepathChatExportRenderAnimatedSticker(
+                    data: tgsData,
+                    side: side,
+                    outputURL: operation.mediaDirectory.appendingPathComponent(webpName),
+                    isCancelled: { operation.cancellation.isCancelled }
+                ) {
+                    copied = true
+                    path = "media/\(webpName)"
+                    fileName = ((safeName as NSString).deletingPathExtension as String) + ".webp"
+                    mimeType = "image/webp"
+                } else if let tgsData, telepathChatExportRenderStickerStill(
                     data: tgsData,
                     side: side,
                     outputURL: pngURL
@@ -3650,6 +3666,60 @@ private func telepathChatExportReadSource(_ source: TelepathChatExportMediaSourc
     case let .resource(data):
         return data.read()
     }
+}
+
+/// renders a TGS (lottie) animation with the client's own renderer into a looping animated webp, at most `side` pixels.
+/// at most 30 frames a second are kept (every other one of a 60 fps sticker) and at most 300 in all. returns false when
+/// the file cannot be read or encoded.
+private func telepathChatExportRenderAnimatedSticker(
+    data compressed: Data,
+    side: CGFloat,
+    outputURL: URL,
+    isCancelled: () -> Bool
+) -> Bool {
+    guard let json = TGGUnzipData(compressed, 8 * 1024 * 1024),
+          let instance = makeLottieInstance(data: json, fitzModifier: .none, colorReplacements: nil) else {
+        return false
+    }
+    let dimensions = instance.dimensions
+    var size = CGSize(width: side, height: side)
+    if dimensions.width > 0.0 && dimensions.height > 0.0 {
+        let scale = side / max(dimensions.width, dimensions.height)
+        size = CGSize(width: max(1.0, floor(dimensions.width * scale)), height: max(1.0, floor(dimensions.height * scale)))
+    }
+    guard let context = DrawingContext(size: size, scale: 1.0, clear: true),
+          let encoder = WebPAnimatedEncoder(width: Int32(size.width), height: Int32(size.height), quality: 82.0) else {
+        return false
+    }
+    let frameRate = Double(max(1, instance.frameRate))
+    let frameCount = max(1, Int(instance.frameCount))
+    let step = max(1, Int((frameRate / 30.0).rounded(.up)))
+    let bytes = context.bytes.assumingMemoryBound(to: UInt8.self)
+    var frameIndex = 0
+    var encodedCount = 0
+    while frameIndex < frameCount && encodedCount < 300 {
+        if isCancelled() {
+            return false
+        }
+        memset(context.bytes, 0, context.length)
+        instance.renderFrame(
+            with: Int32(frameIndex),
+            into: bytes,
+            width: Int32(size.width),
+            height: Int32(size.height),
+            bytesPerRow: Int32(context.bytesPerRow)
+        )
+        guard encoder.addFrame(withBytes: bytes, bytesPerRow: Int32(context.bytesPerRow), timestampMs: Int32((Double(frameIndex) * 1000.0 / frameRate).rounded())) else {
+            return false
+        }
+        encodedCount += 1
+        frameIndex += step
+    }
+    let duration = Int32((Double(min(frameIndex, frameCount)) * 1000.0 / frameRate).rounded())
+    guard let data = encoder.finish(withTimestampMs: max(1, duration)) else {
+        return false
+    }
+    return (try? data.write(to: outputURL, options: .atomic)) != nil
 }
 
 /// renders a TGS (lottie) animation with the client's own renderer into a png of its middle frame, at most `side`

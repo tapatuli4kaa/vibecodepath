@@ -683,7 +683,8 @@ private final class StarsPurchaseScreenComponent: CombinedComponent {
         }
         
         func buy(product: StarsProduct) {
-            guard let inAppPurchaseManager = self.context.inAppPurchaseManager, self.progressProduct == nil else {
+            // Telepath: nothing is sold for money.
+            guard !TelepathFlags.disableTelegramPurchases, let inAppPurchaseManager = self.context.inAppPurchaseManager, self.progressProduct == nil else {
                 return
             }
             
@@ -894,7 +895,8 @@ private final class StarsPurchaseScreenComponent: CombinedComponent {
                         purpose: context.component.purpose,
                         selectedProductId: state.progressProduct?.storeProduct.id,
                         forceDark: context.component.forceDark,
-                        products: state.products,
+                        // Telepath: the page only says how many stars are missing.
+                        products: TelepathFlags.disableTelegramPurchases ? [] : state.products,
                         expanded: state.isExpanded,
                         peers: state.peers,
                         stateUpdated: { [weak state] transition in

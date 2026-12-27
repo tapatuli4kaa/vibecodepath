@@ -29,6 +29,7 @@ import GlassBackgroundComponent
 import EdgeEffect
 import MessageWidgetStorage
 import ChatMediaSend
+import TelepathChatExport
 
 #if DEBUG
 import os.signpost
@@ -788,6 +789,12 @@ final class StorageUsageScreenComponent: Component {
         private let keepSizeView = ComponentView<Empty>()
         private let keepSizeDescriptionView = ComponentView<Empty>()
         
+        // Telepath: the exported chats, which the cache above does not count: what they take and a way to their list.
+        private let telepathExportedChatsContainerView = UIView()
+        private let telepathExportedChatsView = ComponentView<Empty>()
+        private var telepathExportedChatsSize: Int64 = 0
+        private var telepathIsVisible = false
+        
         private let panelContainer = ComponentView<StorageUsagePanelContainerEnvironment>()
         
         private var selectionPanel: ComponentView<Empty>?
@@ -856,6 +863,11 @@ final class StorageUsageScreenComponent: Component {
             self.scrollView.addSubview(self.scrollContainerView)
             
             self.scrollContainerView.addSubview(self.keepDurationSectionContainerView)
+            
+            self.telepathExportedChatsContainerView.clipsToBounds = true
+            self.telepathExportedChatsContainerView.layer.cornerRadius = 26.0
+            self.telepathExportedChatsContainerView.isHidden = true
+            self.scrollContainerView.addSubview(self.telepathExportedChatsContainerView)
             
             self.scrollView.layer.addSublayer(self.headerProgressBackgroundLayer)
             self.scrollView.layer.addSublayer(self.headerProgressForegroundLayer)
@@ -2067,6 +2079,8 @@ final class StorageUsageScreenComponent: Component {
                 }
                 contentHeight += keepSizeDescriptionSize.height
                 contentHeight += 40.0
+                
+                contentHeight = self.updateTelepathExportedChats(component: component, environment: environment, availableSize: availableSize, sideInset: sideInset, rightSideInset: rightSideInset, contentHeight: contentHeight, transition: transition)
             }
             
             var panelItems: [StorageUsagePanelContainerComponent.Item] = []
@@ -3148,6 +3162,61 @@ final class StorageUsageScreenComponent: Component {
                     })
                 }
             }
+        }
+        
+        /// Telepath: the row of the exported chats under the cache's settings; nothing while there are none. Its size is
+        /// read again every time the screen comes up, as the chats are deleted on the screen it opens.
+        private func updateTelepathExportedChats(component: StorageUsageScreenComponent, environment: ViewControllerComponentContainer.Environment, availableSize: CGSize, sideInset: CGFloat, rightSideInset: CGFloat, contentHeight: CGFloat, transition: ComponentTransition) -> CGFloat {
+            if self.telepathIsVisible != environment.isVisible {
+                self.telepathIsVisible = environment.isVisible
+                if environment.isVisible {
+                    DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                        let size = TelepathExportedChatsStore.shared.list().reduce(Int64(0), { $0 + $1.size })
+                        DispatchQueue.main.async { [weak self] in
+                            guard let self, self.telepathExportedChatsSize != size else {
+                                return
+                            }
+                            self.telepathExportedChatsSize = size
+                            self.state?.updated(transition: .immediate)
+                        }
+                    }
+                }
+            }
+            
+            guard self.telepathExportedChatsSize > 0, let icon = PresentationResourcesSettings.files else {
+                self.telepathExportedChatsContainerView.isHidden = true
+                return contentHeight
+            }
+            self.telepathExportedChatsContainerView.isHidden = false
+            
+            let itemSize = self.telepathExportedChatsView.update(
+                transition: transition,
+                component: AnyComponent(StoragePeerTypeItemComponent(
+                    theme: environment.theme,
+                    icon: icon,
+                    title: TelepathStrings(environment.strings).exportedChatsTitle,
+                    subtitle: nil,
+                    value: dataSizeString(self.telepathExportedChatsSize, formatting: DataSizeStringFormatting(strings: environment.strings, decimalSeparator: ".")),
+                    hasNext: false,
+                    action: { [weak self] _ in
+                        guard let self, let component = self.component, let controller = self.controller?() else {
+                            return
+                        }
+                        controller.push(telepathExportedChatsController(context: component.context))
+                    }
+                )),
+                environment: {},
+                containerSize: CGSize(width: availableSize.width - sideInset - rightSideInset, height: 10000.0)
+            )
+            if let itemView = self.telepathExportedChatsView.view {
+                if itemView.superview == nil {
+                    self.telepathExportedChatsContainerView.addSubview(itemView)
+                }
+                transition.setFrame(view: itemView, frame: CGRect(origin: CGPoint(), size: itemSize))
+            }
+            self.telepathExportedChatsContainerView.backgroundColor = environment.theme.list.itemBlocksBackgroundColor
+            transition.setFrame(view: self.telepathExportedChatsContainerView, frame: CGRect(origin: CGPoint(x: sideInset, y: contentHeight), size: itemSize))
+            return contentHeight + itemSize.height + 40.0
         }
         
         private func updateClearProgress(progress: Float) {

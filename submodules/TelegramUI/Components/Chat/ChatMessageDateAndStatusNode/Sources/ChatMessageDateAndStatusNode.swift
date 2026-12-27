@@ -434,35 +434,38 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
         let reactionButtonsContainer = self.reactionButtonsContainer
         
         return { [weak self] arguments in
-            // Telepath: a shot without time and read marks (`telepathHideMessageStatus`). a zero-sized status
-            // collapses the corner for every content node at once; inline reactions the shot asks for keep it.
+            // Telepath: a shot without time (`telepathHideMessageStatus`). a zero-sized status collapses the corner for
+            // every content node at once, unless the shot asks for something else that is drawn there: the read marks
+            // of an own message, the views, inline reactions.
             var arguments = arguments
+            let hidesReadMarks = arguments.presentationData.theme.theme.telepathShotHidesReadMarks
             if arguments.presentationData.theme.theme.telepathHideMessageStatus {
                 let keepsReactions = arguments.presentationData.theme.theme.telepathShotShowsReactions && !arguments.reactions.isEmpty
-                if !keepsReactions {
+                let keepsViews = arguments.presentationData.theme.theme.telepathShotShowsViews && arguments.impressionCount != nil
+                let keepsReadMarks: Bool
+                switch arguments.type {
+                case .BubbleOutgoing, .ImageOutgoing, .FreeOutgoing:
+                    keepsReadMarks = !hidesReadMarks
+                case .BubbleIncoming, .ImageIncoming, .FreeIncoming:
+                    keepsReadMarks = false
+                }
+                if !keepsReactions && !keepsViews && !keepsReadMarks {
                     return (0.0, { _ in
                         return (CGSize(), { _ in })
                     })
                 }
-                arguments.dateText = ""
+                // the marks are placed on the line of the time, which a space keeps as tall as it is.
+                arguments.dateText = keepsReadMarks ? " " : ""
                 arguments.edited = false
-                arguments.impressionCount = nil
+                if !keepsViews {
+                    arguments.impressionCount = nil
+                }
                 arguments.forwardCount = nil
                 arguments.replyCount = 0
                 arguments.starsCount = nil
                 arguments.tonAmount = nil
                 arguments.isPinned = false
                 arguments.messageEffect = nil
-                switch arguments.type {
-                case .BubbleOutgoing:
-                    arguments.type = .BubbleIncoming
-                case .ImageOutgoing:
-                    arguments.type = .ImageIncoming
-                case .FreeOutgoing:
-                    arguments.type = .FreeIncoming
-                case .BubbleIncoming, .ImageIncoming, .FreeIncoming:
-                    break
-                }
             }
 
             let dateColor: UIColor
@@ -751,6 +754,9 @@ public class ChatMessageDateAndStatusNode: ASDisplayNode {
                 currentStarsIcon = nil
             }
             
+            if hidesReadMarks {
+                outgoingStatus = nil // Telepath
+            }
             if let outgoingStatus = outgoingStatus {
                 switch outgoingStatus {
                 case .Sending:

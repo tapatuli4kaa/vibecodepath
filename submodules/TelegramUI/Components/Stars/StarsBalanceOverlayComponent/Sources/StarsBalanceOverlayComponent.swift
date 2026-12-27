@@ -89,6 +89,10 @@ public final class StarsBalanceOverlayComponent: Component {
         private var didTap = false
         @objc private func tapped() {
             if let component = self.component, !self.didTap {
+                // Telepath: "get more stars" is left out, so the tap has nothing to open.
+                if TelepathFlags.disableTelegramPurchases && component.currency == .stars && component.peerId == component.context.account.peerId {
+                    return
+                }
                 self.didTap = true
                 component.action()
             }
@@ -220,7 +224,7 @@ public final class StarsBalanceOverlayComponent: Component {
             
             let size: CGSize
             
-            let hasAction = component.currency == .stars && component.peerId == component.context.account.peerId
+            let hasAction = !TelepathFlags.disableTelegramPurchases && component.currency == .stars && component.peerId == component.context.account.peerId // Telepath
             if hasAction {
                 if self.cachedChevronImage == nil || self.cachedChevronImage?.1 !== component.theme {
                     self.cachedChevronImage = (generateTintedImage(image: UIImage(bundleImageName: "Item List/InlineTextRightArrow"), color: component.theme.rootController.navigationBar.accentTextColor)!, component.theme)

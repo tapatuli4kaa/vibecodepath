@@ -693,7 +693,12 @@ public func themeSettingsController(context: AccountContext, focusOnItemTag: The
                 pushControllerImpl?(controller)
             } else {
                 currentAppIconName.set(icon.name)
-                context.sharedContext.applicationBindings.requestSetAlternateIconName(icon.isDefault ? nil : icon.name, { _ in
+                // Telepath: an icon the system refused is not shown as picked.
+                let telepathPreviousIconName = context.sharedContext.applicationBindings.getAlternateIconName() ?? TelepathFlags.defaultAppIcon
+                context.sharedContext.applicationBindings.requestSetAlternateIconName(icon.isDefault ? nil : icon.name, { applied in
+                    if !applied {
+                        currentAppIconName.set(telepathPreviousIconName)
+                    }
                 })
             }
         })

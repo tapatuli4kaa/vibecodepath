@@ -589,6 +589,9 @@ final class ChatListNoticeItemNode: ItemListRevealOptionsItemNode {
                                 strongSelf.contentContainer.addSubnode(closeButton)
                                 strongSelf.closeButton = closeButton
                             }
+                            // Telepath: a notice with two choice buttons (a login to review) hides it, and the notice
+                            // shown after it was left without a way to close.
+                            closeButton.isHidden = false
                             
                             if themeUpdated || closeButton.image(for: .normal) == nil {
                                 closeButton.setImage(PresentationResourcesItemList.itemListCloseIconImage(item.theme), for: .normal)

@@ -5707,7 +5707,7 @@ class ChatControllerNode: ASDisplayNode, ASScrollViewDelegate {
                 if let controller = self.controller {
                     let strings = controller.presentationData.strings
                     var actions: [TextAlertAction] = []
-                    if !isSecretChat {
+                    if !isSecretChat && !TelepathFlags.disableTelegramPurchases { // Telepath
                         actions.append(TextAlertAction(type: .defaultAction, title: strings.RichText_SubscribeToPremium, action: { [weak self] in
                             guard let self else {
                                 return

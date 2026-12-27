@@ -1143,7 +1143,8 @@ func openResolvedUrlImpl(
             }
         case let .starsTopup(amount, purpose):
             dismissInput()
-            if let starsContext = context.starsContext {
+            // Telepath: a link to buy stars opens nothing.
+            if !TelepathFlags.disableTelegramPurchases, let starsContext = context.starsContext {
                 let proceed = {
                     let controller = context.sharedContext.makeStarsPurchaseScreen(context: context, starsContext: starsContext, options: [], purpose: amount.flatMap { .topUp(requiredStars: $0, purpose: purpose) } ?? .generic, targetPeerId: nil, customTheme: nil, completion: { _ in })
                     if let navigationController = navigationController {

@@ -28,8 +28,8 @@ private enum TelepathSettingsRow: Equatable {
     /// Telepath: a button that does something at once, in the accent colour.
     case action(String)
     case info(String)
-    /// Telepath: the logo and the name, over the main page's rows.
-    case logo
+    /// Telepath: the logo and the name with the app's version, over the main page's rows.
+    case logo(version: String)
     // Telepath: the live previews of the appearance page: the tab bar, the folder strip and the quick
     // reactions over a sample message.
     case tabsPreview(TelepathTabsPreviewState)
@@ -89,8 +89,8 @@ private struct TelepathSettingsEntry: ItemListNodeEntry {
             })
         case let .info(text):
             return ItemListTextItem(presentationData: presentationData, text: .plain(text), sectionId: self.section)
-        case .logo:
-            return TelepathLogoItem(presentationData: presentationData, sectionId: self.section)
+        case let .logo(version):
+            return TelepathLogoItem(presentationData: presentationData, version: version, sectionId: self.section)
         case let .tabsPreview(state):
             let strings = TelepathStrings(presentationData.strings)
             return TelepathTabsPreviewItem(context: arguments.context, presentationData: presentationData, previewTitle: strings.appearancePreview, state: state, sectionId: self.section)
@@ -284,33 +284,34 @@ public func telepathSettingsController(context: AccountContext) -> ViewControlle
     return telepathSettingsPageController(context: context, page: { push in
         return TelepathSettingsPage(title: { $0.settingsTitle }, entries: { strings, _ in
             var b = TelepathSettingsBuilder()
+            // Telepath: the logo and the version, a section of their own above the first header: a page's rows are first
+            // laid out in the order they are added in.
+            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
+            let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? ""
+            b.section()
+            b.add(id: b.id(1), .logo(version: strings.settingsVersion(version, build)))
             // Telepath: the feature groups.
             b.header(strings.settingsFunctionsHeader)
-            // Telepath: above the section's header (place 0), without shifting the sections' row ids.
-            b.add(id: b.id(99), .logo, place: -1)
             b.add(id: b.id(1), .link(strings.settingsAccounts))
             b.add(id: b.id(2), .link(strings.settingsMessages))
             b.add(id: b.id(3), .link(strings.settingsAppearance))
             b.add(id: b.id(4), .link(strings.settingsSettings))
             b.header(strings.settingsAboutHeader)
-            // Telepath: the channel with telepath's news, before the version (the version keeps its row id).
-            b.add(id: b.id(2), .labelLink(strings.settingsChannel, label: "@\(telepathChannelUsername)"), place: 1)
-            let version = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? ""
-            let build = (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? ""
-            b.add(id: b.id(1), .info(strings.settingsVersion(version, build)))
+            // Telepath: the channel with telepath's news.
+            b.add(id: b.id(1), .labelLink(strings.settingsChannel, label: "@\(telepathChannelUsername)"))
             return b.entries
         }, toggle: { _, _ in
         }, select: { id in
             switch id {
-            case 1:
+            case 101:
                 push(telepathAccountsController(context: context))
-            case 2:
-                push(telepathMessagesController(context: context))
-            case 3:
-                push(telepathAppearanceController(context: context))
-            case 4:
-                push(telepathAppSettingsController(context: context))
             case 102:
+                push(telepathMessagesController(context: context))
+            case 103:
+                push(telepathAppearanceController(context: context))
+            case 104:
+                push(telepathAppSettingsController(context: context))
+            case 201:
                 telepathOpenChannel(context: context)
             default:
                 break

@@ -305,8 +305,9 @@ final class SharedMediaPlayer {
                                             }
                                         case let .instantVideo(node):
                                             if let scheduledStartTime = scheduledStartTime {
-                                                node.seek(scheduledStartTime)
-                                                node.playOnceWithSound(playAndRecord: controlPlaybackWithProximity)
+                                                // Telepath: the place goes with the start itself: a separate seek was lost when the
+                                                // video's player was not ready yet, and the start then went to the beginning.
+                                                node.playOnceWithSound(playAndRecord: controlPlaybackWithProximity, seek: .timecode(scheduledStartTime))
                                             } else {
                                                 node.playOnceWithSound(playAndRecord: controlPlaybackWithProximity)
                                             }

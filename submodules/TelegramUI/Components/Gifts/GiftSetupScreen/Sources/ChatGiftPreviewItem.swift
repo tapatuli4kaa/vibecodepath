@@ -39,6 +39,8 @@ final class ChatGiftPreviewItem: ListViewItem, ItemListItem, ListItemComponentAd
     let bottomInset: CGFloat
     let contentHeight: CGFloat
     let maximumBubbleBottom: CGFloat?
+    /// Telepath: the space kept free under the bubble (the message field covers it); a tall bubble makes the preview taller.
+    let minimumBubbleBottomSpacing: CGFloat
     let action: (() -> Void)?
     let activateInput: (() -> Void)?
     
@@ -63,6 +65,7 @@ final class ChatGiftPreviewItem: ListViewItem, ItemListItem, ListItemComponentAd
         bottomInset: CGFloat = 0.0,
         contentHeight: CGFloat = 370.0,
         maximumBubbleBottom: CGFloat? = nil,
+        minimumBubbleBottomSpacing: CGFloat = 0.0,
         action: (() -> Void)? = nil,
         activateInput: (() -> Void)? = nil
     ) {
@@ -86,6 +89,7 @@ final class ChatGiftPreviewItem: ListViewItem, ItemListItem, ListItemComponentAd
         self.bottomInset = bottomInset
         self.contentHeight = contentHeight
         self.maximumBubbleBottom = maximumBubbleBottom
+        self.minimumBubbleBottomSpacing = minimumBubbleBottomSpacing
         self.action = action
         self.activateInput = activateInput
     }
@@ -177,6 +181,9 @@ final class ChatGiftPreviewItem: ListViewItem, ItemListItem, ListItemComponentAd
             return false
         }
         if lhs.maximumBubbleBottom != rhs.maximumBubbleBottom {
+            return false
+        }
+        if lhs.minimumBubbleBottomSpacing != rhs.minimumBubbleBottomSpacing {
             return false
         }
         if (lhs.action == nil) != (rhs.action == nil) {
@@ -363,6 +370,18 @@ final class ChatGiftPreviewItemNode: ListViewItemNode {
             let baseContentHeight: CGFloat = item.contentHeight
             var contentSize = CGSize(width: params.width, height: 4.0 + 4.0)
             contentSize.height = baseContentHeight + item.bottomInset
+            if item.minimumBubbleBottomSpacing > 0.0 {
+                // Telepath: the bubble, the space under it and a little over it always fit.
+                var bubblesHeight: CGFloat = 0.0
+                for node in nodes {
+                    if node.frame.height > 44.0, let initialBubbleHeight = self?.initialBubbleHeight {
+                        bubblesHeight += max(node.frame.height, initialBubbleHeight)
+                    } else {
+                        bubblesHeight += node.frame.height
+                    }
+                }
+                contentSize.height = max(contentSize.height, bubblesHeight + item.minimumBubbleBottomSpacing + 12.0)
+            }
             insets = itemListNeighborsGroupedInsets(neighbors, params)
             if params.width <= 320.0 {
                 insets.top = 0.0
@@ -399,6 +418,7 @@ final class ChatGiftPreviewItemNode: ListViewItemNode {
                     if let maximumBubbleBottom = item.maximumBubbleBottom {
                         visualOriginY = min(visualOriginY, maximumBubbleBottom - totalHeight)
                     }
+                    visualOriginY = max(visualOriginY, item.minimumBubbleBottomSpacing)
                     var originY = contentSize.height - visualOriginY - totalHeight
                     for node in nodes {
                         if node.supernode == nil {

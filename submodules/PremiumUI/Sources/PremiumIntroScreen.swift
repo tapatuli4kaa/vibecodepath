@@ -1927,7 +1927,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                 if case .business = context.component.mode {
                     textString = strings.Business_SubscribedDescription
                 } else {
-                    if !context.component.justBought, let products = state.products, let current = products.first(where: { $0.isCurrent }), current.months == 1 {
+                    if !context.component.justBought, let products = state.products, let current = products.first(where: { $0.isCurrent }), current.months == 1, !TelepathFlags.disableTelegramPurchases {
                         textString = strings.Premium_UpgradeDescription
                     } else {
                         textString = strings.Premium_SubscribedDescription
@@ -2024,7 +2024,8 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
             let updateIsFocused = context.component.updateIsFocused
             
             let layoutOptions = {
-                if let products = state.products, products.count > 1, state.isPremium == false || (!context.component.justBought && state.canUpgrade) {
+                // Telepath: nothing is sold for money, so there are no plans to choose from.
+                if !TelepathFlags.disableTelegramPurchases, let products = state.products, products.count > 1, state.isPremium == false || (!context.component.justBought && state.canUpgrade) {
                     var optionsItems: [SectionGroupComponent.Item] = []
                     
                     let shortestProductPrice: (Int64, NSDecimalNumber)
@@ -2265,7 +2266,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
 
                             let isPremium = state?.isPremium == true
                             let buttonText: String
-                            if isPremium {
+                            if isPremium || TelepathFlags.disableTelegramPurchases { // Telepath
                                 buttonText = strings.Common_OK
                             } else {
                                 if state?.isAnnual == true {
@@ -2281,7 +2282,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                             let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.perks, buttonText: buttonText, isPremium: isPremium, forceDark: forceDark)
                             controller.action = { [weak state] in
                                 dismissImpl?()
-                                if state?.isPremium == false {
+                                if state?.isPremium == false && !TelepathFlags.disableTelegramPurchases { // Telepath
                                     buy()
                                 }
                             }
@@ -2502,7 +2503,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                 
                                 
                                 let buttonText: String
-                                if isPremium {
+                                if isPremium || TelepathFlags.disableTelegramPurchases { // Telepath
                                     buttonText = strings.Common_OK
                                 } else {
                                     if state?.isAnnual == true {
@@ -2518,7 +2519,7 @@ private final class PremiumIntroScreenContentComponent: CombinedComponent {
                                 let controller = PremiumLimitsListScreen(context: accountContext, subject: demoSubject, source: .intro(state?.price), order: state?.configuration.businessPerks, buttonText: buttonText, isPremium: isPremium, forceDark: forceDark)
                                 controller.action = { [weak state] in
                                     dismissImpl?()
-                                    if state?.isPremium == false {
+                                    if state?.isPremium == false && !TelepathFlags.disableTelegramPurchases { // Telepath
                                         buy()
                                     }
                                 }
@@ -3307,6 +3308,13 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
                 return
             }
             
+            // Telepath: only a gift link is applied here (above); the login fee is the one thing still paid for.
+            if TelepathFlags.disableTelegramPurchases {
+                guard case .auth = self.source else {
+                    return
+                }
+            }
+            
             guard let inAppPurchaseManager = self.screenContext.inAppPurchaseManager,
                   let premiumProduct = self.products?.first(where: { $0.id == self.selectedProductId }) else {
                 return
@@ -3740,7 +3748,19 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
             let buttonInsets = ContainerViewLayout.concentricInsets(bottomInset: environment.safeInsets.bottom, innerDiameter: 52.0, sideInset: 30.0)
             let bottomPanelPadding: CGFloat = 12.0
             let bottomInset: CGFloat = environment.safeInsets.bottom > 0.0 ? environment.safeInsets.bottom + 5.0 : bottomPanelPadding
-            let bottomPanelHeight: CGFloat = state.isPremium == true && !state.canUpgrade ? bottomInset : bottomPanelPadding + 52.0 + bottomInset
+            // Telepath: the button is left out unless it applies a gift link or goes on with a login.
+            var telepathHidesPurchaseButton = TelepathFlags.disableTelegramPurchases
+            switch context.component.source {
+            case .auth:
+                telepathHidesPurchaseButton = false
+            case let .gift(fromId, _, _, giftCode):
+                if let giftCode, giftCode.usedDate == nil, fromId != context.component.screenContext.context?.account.peerId {
+                    telepathHidesPurchaseButton = false
+                }
+            default:
+                break
+            }
+            let bottomPanelHeight: CGFloat = telepathHidesPurchaseButton || (state.isPremium == true && !state.canUpgrade) ? bottomInset : bottomPanelPadding + 52.0 + bottomInset
                        
             let scrollContent = scrollContent.update(
                 component: ScrollComponent<EnvironmentType>(
@@ -3880,7 +3900,7 @@ private final class PremiumIntroScreenComponent: CombinedComponent {
             }
             
             var buttonIsHidden = true
-            if !state.justBought {
+            if !state.justBought && !telepathHidesPurchaseButton {
                 if isUnusedGift {
                     buttonIsHidden = false
                 } else if state.canUpgrade {

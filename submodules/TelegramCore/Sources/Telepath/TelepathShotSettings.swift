@@ -29,6 +29,7 @@ public struct TelepathShotSettings: Codable, Equatable {
         case comments
         case views
         case time
+        case readMarks
     }
 
     /// The theme a shot is drawn in.
@@ -66,6 +67,10 @@ public struct TelepathShotSettings: Codable, Equatable {
     public var showComments: Bool = false
     public var showViews: Bool = false
     public var showTime: Bool = false
+    /// With the time, the day too ("Dec 27, 14:05"). Seconds follow "seconds in times" ▸ "in message bubbles".
+    public var showDate: Bool = true
+    /// The check marks of own messages.
+    public var showReadMarks: Bool = false
     public var quickAccess: [Option] = TelepathShotSettings.defaultQuickAccess
 
     public init() {
@@ -91,6 +96,9 @@ public struct TelepathShotSettings: Codable, Equatable {
         self.showComments = try container.decodeIfPresent(Bool.self, forKey: "showComments") ?? defaults.showComments
         self.showViews = try container.decodeIfPresent(Bool.self, forKey: "showViews") ?? defaults.showViews
         self.showTime = try container.decodeIfPresent(Bool.self, forKey: "showTime") ?? defaults.showTime
+        self.showDate = try container.decodeIfPresent(Bool.self, forKey: "showDate") ?? defaults.showDate
+        // the time and the read marks used to be one option, stored as the time's.
+        self.showReadMarks = try container.decodeIfPresent(Bool.self, forKey: "showReadMarks") ?? self.showTime
         if let quickAccess = try container.decodeIfPresent([String].self, forKey: "quickAccess") {
             self.quickAccess = TelepathShotSettings.normalizedQuickAccess(quickAccess.compactMap(Option.init(rawValue:)))
         } else {
@@ -117,6 +125,8 @@ public struct TelepathShotSettings: Codable, Equatable {
         try container.encode(self.showComments, forKey: "showComments")
         try container.encode(self.showViews, forKey: "showViews")
         try container.encode(self.showTime, forKey: "showTime")
+        try container.encode(self.showDate, forKey: "showDate")
+        try container.encode(self.showReadMarks, forKey: "showReadMarks")
         try container.encode(self.quickAccess.map(\.rawValue), forKey: "quickAccess")
     }
 
@@ -165,6 +175,8 @@ public struct TelepathShotSettings: Codable, Equatable {
             return self.showViews
         case .time:
             return self.showTime
+        case .readMarks:
+            return self.showReadMarks
         }
     }
 
@@ -203,6 +215,8 @@ public struct TelepathShotSettings: Codable, Equatable {
             result.showViews = value
         case .time:
             result.showTime = value
+        case .readMarks:
+            result.showReadMarks = value
         }
         return result
     }

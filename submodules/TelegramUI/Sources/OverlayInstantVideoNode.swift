@@ -110,8 +110,9 @@ final class OverlayInstantVideoNode: OverlayMediaItemNode {
         self.videoNode.play()
     }
     
-    func playOnceWithSound(playAndRecord: Bool) {
-        self.videoNode.playOnceWithSound(playAndRecord: playAndRecord)
+    // Telepath: `seek`, where a remembered playback starts.
+    func playOnceWithSound(playAndRecord: Bool, seek: MediaPlayerSeek = .start) {
+        self.videoNode.playOnceWithSound(playAndRecord: playAndRecord, seek: seek)
     }
     
     func setSoundMuted(soundMuted: Bool) {

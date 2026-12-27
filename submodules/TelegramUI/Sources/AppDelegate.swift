@@ -869,6 +869,10 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
             |> distinctUntilChanged
         )
         
+        // Telepath: the settings row draws the icon kept in the options; the system's word on it comes first.
+        if let telepathAlternateIconName = application.alternateIconName {
+            TelepathFlags.appIcon = telepathAlternateIconName
+        }
         let applicationBindings = TelegramApplicationBindings(isMainApp: true, appBundleId: baseAppBundleId, appBuildType: buildConfig.isAppStoreBuild ? .public : .internal, containerPath: appGroupUrl.path, appSpecificScheme: buildConfig.appSpecificUrlScheme, openUrl: { url in
             var parsedUrl = URL(string: url)
             if let parsed = parsedUrl {
@@ -1029,17 +1033,26 @@ private func extractAccountManagerState(records: AccountRecordsView<TelegramAcco
                 PresentationAppIcon(name: "TelepathPurple", imageName: "TelepathIconPurple")
             ]
         }, getAlternateIconName: {
-            if #available(iOS 10.3, *) {
-                return application.alternateIconName
-            } else {
-                return nil
+            // Telepath: the icon the system reports, else the one kept when it was picked.
+            if let alternateIconName = application.alternateIconName {
+                return alternateIconName
             }
+            let telepathAppIcon = TelepathFlags.appIcon
+            return telepathAppIcon == TelepathFlags.defaultAppIcon ? nil : telepathAppIcon
         }, requestSetAlternateIconName: { name, completion in
             application.setAlternateIconName(name, completionHandler: { error in
+                var telepathIsApplied = true
                 if let error = error {
-                   Logger.shared.log("App \(self.episodeId)", "failed to set alternate icon with error \(error.localizedDescription)")
+                    Logger.shared.log("App \(self.episodeId)", "failed to set alternate icon with error \(error.localizedDescription)")
+                    // Telepath: a posix error ("resource temporarily unavailable") comes back although the icon changed.
+                    telepathIsApplied = (error as NSError).domain == NSPOSIXErrorDomain
                 }
-                completion(error == nil)
+                Queue.mainQueue().async {
+                    if telepathIsApplied {
+                        TelepathFlags.appIcon = name ?? TelepathFlags.defaultAppIcon
+                    }
+                    completion(telepathIsApplied)
+                }
             })
         }, forceOrientation: { orientation in
             let value = orientation.rawValue

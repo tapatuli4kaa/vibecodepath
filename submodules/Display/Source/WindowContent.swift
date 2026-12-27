@@ -1771,7 +1771,12 @@ public class Window1 {
                 
                 if let image = self.badgeView.image {
                     self.updateBadgeVisibility()
-                    self.badgeView.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((self.windowLayout.size.width - image.size.width) / 2.0), y: 5.0), size: image.size)
+                    var badgeOriginY: CGFloat = 5.0
+                    if self.deviceMetrics.hasDynamicIsland, let islandFrame = self.deviceMetrics.cutoutFrame {
+                        // Telepath: the island covers it whole; only a screenshot shows it.
+                        badgeOriginY = floorToScreenPixels(islandFrame.midY - image.size.height / 2.0)
+                    }
+                    self.badgeView.frame = CGRect(origin: CGPoint(x: floorToScreenPixels((self.windowLayout.size.width - image.size.width) / 2.0), y: badgeOriginY), size: image.size)
                 }
             }
         }

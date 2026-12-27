@@ -511,7 +511,7 @@ public class ChatMessageActionBubbleContentNode: ChatMessageBubbleContentNode {
                 }
                 
                 var hasBuyStarsButton = false
-                if item.message.effectivelyIncoming(item.context.account.peerId), let suggestedPost, case let .rejected(reason, _) = suggestedPost, case .lowBalance = reason {
+                if !TelepathFlags.disableTelegramPurchases, item.message.effectivelyIncoming(item.context.account.peerId), let suggestedPost, case let .rejected(reason, _) = suggestedPost, case .lowBalance = reason { // Telepath
                     hasBuyStarsButton = true
                 }
                 

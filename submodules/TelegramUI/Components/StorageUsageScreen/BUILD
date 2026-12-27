@@ -52,6 +52,8 @@ swift_library(
         "//submodules/TelegramUI/Components/LiquidLens",
         "//submodules/TelegramUI/Components/EdgeEffect",
         "//submodules/TelegramUI/Components/ChatMediaSend",
+        # Telepath: the exported chats' row.
+        "//submodules/TelepathChatExport",
     ],
     visibility = [
         "//visibility:public",
