@@ -4271,11 +4271,8 @@ func settingsSearchableItems(
     activeSessionsContext: Signal<ActiveSessionsContext?, NoError> = .single(nil),
     webSessionsContext: Signal<WebSessionsContext?, NoError> = .single(nil)
 ) -> Signal<[SettingsSearchableItem], NoError> {
-    let canAddAccount = activeAccountsAndPeers(context: context)
-    |> take(1)
-    |> map { accountsAndPeers -> Bool in
-        return accountsAndPeers.1.count + 1 < maximumNumberOfAccounts
-    }
+    // Telepath: any number of accounts.
+    let canAddAccount: Signal<Bool, NoError> = .single(true)
     
     let notificationSettings = context.engine.data.subscribe(TelegramEngine.EngineData.Item.Configuration.ApplicationSpecificPreference(key: PreferencesKeys.globalNotifications))
     |> take(1)

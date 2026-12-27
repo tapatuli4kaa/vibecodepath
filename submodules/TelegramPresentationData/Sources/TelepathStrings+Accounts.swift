@@ -5,8 +5,7 @@ extension TelepathStrings {
     // MARK: - Accounts page
 
     public var accountsHeader: String { return self.text("ACCOUNTS", "АККАУНТЫ") }
-    public var accountsUnlimited: String { return self.text("Unlimited Accounts", "Без лимита аккаунтов") }
-    public var accountsUnlimitedInfo: String { return self.text("Accounts can be added past Telegram's limit of three (four with Telegram Premium).", "Можно добавить больше аккаунтов, чем позволяет Telegram (три, с Telegram Premium — четыре).") }
+    public var accountsAddAnotherInfo: String { return self.text("You can add any number of accounts with different phone numbers.", "Можно добавить сколько угодно аккаунтов с разными номерами телефонов.") }
     public var accountsNotifications: String { return self.text("Notifications", "Уведомления") }
     public var accountsNotificationsHeader: String { return self.text("ACCOUNTS", "АККАУНТЫ") }
     public var accountsNotificationsInfo: String { return self.text("An account switched off receives no notifications at all: it is left out of the push registration, so nothing is sent for it. It stays signed in, and its unread counts are still there when you open the app.", "Аккаунт, у которого уведомления выключены, не получает их совсем: он не регистрируется для пуш-уведомлений, и для него ничего не присылается. Из аккаунта при этом не выходит, а счётчики непрочитанного видны, когда приложение открыто.") }

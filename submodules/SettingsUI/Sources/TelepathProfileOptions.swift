@@ -156,7 +156,6 @@ func telepathProfileOptions(_ strings: TelepathStrings) -> [TelepathProfileOptio
     var b = TelepathProfileOptionsBuilder(strings: strings)
 
     b.category = .accounts
-    b.bool("unlimitedAccounts", true, strings.accountsUnlimited)
     b.bool(key: "telepath.showPeerIds", true, strings.settingsShowIds)
     b.bool("showDataCenter", true, strings.accountsShowDataCenter)
     b.bool("showDataCenterWithId", false, strings.accountsDataCenterWithId)

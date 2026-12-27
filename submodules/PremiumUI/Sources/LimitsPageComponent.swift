@@ -413,7 +413,8 @@ private final class LimitsListComponent: CombinedComponent {
                 UIColor(rgb: 0x5ea4a4)
             ]
             
-            let items: [AnyComponentWithIdentity<Empty>] = Limit.allCases.enumerated().map { index, value in
+            // Telepath: accounts have no limit without premium either.
+            let items: [AnyComponentWithIdentity<Empty>] = Limit.allCases.filter({ $0 != .account }).enumerated().map { index, value in
                 AnyComponentWithIdentity(
                     id: value, component: AnyComponent(
                         LimitComponent(

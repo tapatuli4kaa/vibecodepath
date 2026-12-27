@@ -396,16 +396,14 @@ private func telepathProfileCoveringOptions(_ field: TelepathProfileField, own: 
     }
 }
 
-// telepath: the accounts page: adding accounts past the limit, notifications per account, what profiles show
+// telepath: the accounts page: notifications per account, what profiles show
 // (ids, data centers, mutual contacts, join dates) and which of their values are kept out of sight.
 private func telepathAccountsController(context: AccountContext, focus: TelepathSettingsFocus? = nil) -> ViewController {
     return telepathSettingsPageController(context: context, focus: focus, page: { push in
         var page = TelepathSettingsPage(title: { $0.settingsAccounts }, entries: { strings, _ in
             var b = TelepathSettingsBuilder()
             b.header(strings.accountsHeader)
-            b.add(id: b.id(1), .toggle(strings.accountsUnlimited, TelepathFlags.unlimitedAccounts, enabled: true), deepLink: "accounts/unlimited-accounts")
             b.add(id: b.id(2), .link(strings.accountsNotifications), deepLink: "accounts/notifications")
-            b.add(id: b.id(3), .info(strings.accountsUnlimitedInfo))
 
             b.header(strings.settingsProfilesHeader)
             let showIds = TelepathSettings.showPeerIds
@@ -444,8 +442,6 @@ private func telepathAccountsController(context: AccountContext, focus: Telepath
             return b.entries
         }, toggle: { id, value in
             switch id {
-            case 1:
-                TelepathFlags.unlimitedAccounts = value
             case 101:
                 TelepathSettings.showPeerIds = value
             case 102:

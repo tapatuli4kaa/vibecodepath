@@ -19,7 +19,6 @@ profile and shows what it would change; nothing changes until "apply" is tapped 
 ## accounts
 
 - `tp://settings/accounts`
-- `tp://settings/accounts/unlimited-accounts`
 - `tp://settings/accounts/notifications`
 - `tp://settings/accounts/show-ids`
 - `tp://settings/accounts/show-data-center`

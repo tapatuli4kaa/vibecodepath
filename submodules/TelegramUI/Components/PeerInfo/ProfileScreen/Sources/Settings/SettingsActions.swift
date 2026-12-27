@@ -348,38 +348,9 @@ extension SettingsScreen {
         }
     }
 
-    /// Today's Add Account (PSA:225-263): the Premium limit screen at the limit (`settingsAddAccountLimit`), else a new
-    /// authorization.
+    /// Add Account: a new authorization. Telepath: any number of accounts, so `settingsAddAccountLimit` is not asked.
     func addAccount() {
-        let context = self.context
-        let _ = (activeAccountsAndPeers(context: context)
-        |> take(1)
-        |> deliverOnMainQueue).startStandalone(next: { accountAndPeer, accountsAndPeers in
-            let current = SettingsAccountKind(isPremium: accountAndPeer?.1.isPremium == true, isTest: context.account.testingEnvironment)
-            let others = accountsAndPeers.map { SettingsAccountKind(isPremium: $0.1.isPremium, isTest: $0.0.account.testingEnvironment) }
-            var limit = settingsAddAccountLimit(current: current, others: others)
-            // Telepath: "unlimited accounts" (telepath ▸ accounts) lifts the limit of three (four with premium).
-            if TelepathFlags.unlimitedAccounts {
-                let unlimited = limit.limit >= 4 ? TelepathFlags.unlimitedAccountsPremiumLimit : TelepathFlags.unlimitedAccountsLimit
-                limit = (limit.count, unlimited, limit.count >= unlimited)
-            }
-            if limit.reached {
-                var replaceImpl: ((ViewController) -> Void)?
-                let controller = PremiumLimitScreen(context: context, subject: .accounts, count: Int32(limit.count), action: {
-                    let controller = PremiumIntroScreen(context: context, source: .accounts)
-                    replaceImpl?(controller)
-                    return true
-                })
-                replaceImpl = { [weak controller] c in
-                    controller?.replace(with: c)
-                }
-                if let navigationController = context.sharedContext.mainWindow?.viewController as? NavigationController {
-                    navigationController.pushViewController(controller)
-                }
-            } else {
-                context.sharedContext.beginNewAuth(testingEnvironment: context.account.testingEnvironment)
-            }
-        })
+        self.context.sharedContext.beginNewAuth(testingEnvironment: self.context.account.testingEnvironment)
     }
 
     func setupFaqIfNeeded() {

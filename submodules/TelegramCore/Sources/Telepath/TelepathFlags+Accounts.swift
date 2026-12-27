@@ -32,16 +32,6 @@ public struct TelepathProfileCovering: Equatable {
 extension TelepathFlags {
     // MARK: - Accounts
 
-    /// no limit of three accounts (four with premium) when adding an account.
-    public static var unlimitedAccounts: Bool {
-        get { return bool("unlimitedAccounts", true) }
-        set { setBool("unlimitedAccounts", newValue) }
-    }
-
-    /// the number of accounts that may be added while `unlimitedAccounts` is on: without and with a premium account.
-    public static let unlimitedAccountsLimit: Int = 1337
-    public static let unlimitedAccountsPremiumLimit: Int = 9999
-
     /// the accounts (their user ids) whose notifications are switched off: they are left out of the push
     /// registration, so the server sends nothing for them, and their in-app notifications are not shown.
     public static var notificationsDisabledAccounts: Set<Int64> {
